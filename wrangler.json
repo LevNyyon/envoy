@@ -1,0 +1,47 @@
+{
+  "name": "envoy",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-19",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "envoy",
+      "database_id": "local",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CALL_SESSION",
+        "class_name": "CallSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CallSession"
+      ]
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "BASE_URL": "",
+    "MAIL_DOMAIN": "",
+    "LIVE_MODEL": "gpt-live-1.2",
+    "BRAIN_MODEL": "gpt-6-luna",
+    "VOICE": "stone"
+  },
+  "keep_names": false,
+  "observability": {
+    "enabled": true
+  }
+}

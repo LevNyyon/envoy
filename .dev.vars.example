@@ -1,0 +1,5 @@
+KEY=local-key
+BASE_URL=http://localhost:8835
+MAIL_DOMAIN=example.com
+DEV=1
+# OPENAI_API_KEY=sk-...   your own key, to rehearse a call on your computer

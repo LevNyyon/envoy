@@ -1,0 +1,13 @@
+{
+  "name": "envoy-phone",
+  "description": "A spare Android phone as the phone line of Envoy, over USB",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "connect": "node connect.mjs"
+  },
+  "dependencies": {
+    "@roamhq/wrtc": "^0.10.0"
+  }
+}

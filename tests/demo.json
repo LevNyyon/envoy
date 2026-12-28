@@ -1,0 +1,61 @@
+{
+  "demo-clinic": {
+    "name": "Riverside Family Practice",
+    "kind": "Medical or dental practice",
+    "phone": "+15185550142",
+    "address": "210 River Street, Troy, NY 12180",
+    "tz": "America/New_York",
+    "about": "NPI: 1295 7340 18\nTax ID: 14-1882290\nFax: 518 555 0143\nOffice manager: Dana Whitfield",
+    "rep_name": "Avery",
+    "errands": {
+      "preauth": {
+        "title": "Prior authorization, Jordan Lee",
+        "org": "Acme Health",
+        "number": "+18005550199",
+        "goal": "Get the prior authorization for Jordan Lee's Humira approved, or find out exactly what is missing.",
+        "details": "Patient: Jordan Lee\nDate of birth: March 4, 1981\nMember ID: XWB 4471 9020\nMedication and dose: Humira (adalimumab) 40 mg every two weeks\nDiagnosis (ICD-10): K50.90, Crohn's disease\nPrescriber: Dr. Maria Reyes\nPrescriber NPI: 1730 2245 91\nTried before: mesalamine for six months and two courses of prednisone, without lasting improvement",
+        "bring": [
+          "Authorization number",
+          "Approved or denied",
+          "Valid from and until"
+        ],
+        "menu": "Choose the option for providers, then prior authorization."
+      }
+    }
+  },
+  "demo-shop": {
+    "name": "Bright Pipe Plumbing",
+    "kind": "Home services",
+    "phone": "+15185550177",
+    "address": "88 Canal Road, Albany, NY 12205",
+    "tz": "America/New_York",
+    "about": "Owner and account holder: Sam Ortiz",
+    "rep_name": "Avery",
+    "errands": {
+      "internet": {
+        "title": "Office internet is down",
+        "org": "Northline Internet",
+        "number": "+18005550123",
+        "goal": "Get the office internet fixed. It has been down since Monday morning. If they can not fix it on the call, get a technician visit and a ticket number.",
+        "details": "Account holder: Sam Ortiz\nAccount number: 7740 2231\nService address: 88 Canal Road, Albany, NY 12205\nWhat is wrong: no connection since Monday around 8 in the morning, the modem's online light blinks orange\nWhat was tried already: the modem and the router were restarted twice\nTimes that work for a visit: any weekday between 8 and 12\nYou may agree to a technician visit in those times. Do not agree to any new plan, upgrade or charge.",
+        "bring": [
+          "What they did or will do",
+          "Ticket number",
+          "When it will be fixed"
+        ],
+        "menu": ""
+      },
+      "dinner": {
+        "title": "Is Maya coming on Thursday",
+        "org": "Maya Stone",
+        "number": "+15185550123",
+        "goal": "Ask Maya whether she is coming to the team dinner this Thursday at 19:00.",
+        "details": "Maya used to work here and is a friend of the team.\nThe dinner: this Thursday at 19:00, at Sam's house, 12 Mill Lane, Albany. She is welcome to bring somebody.",
+        "bring": [
+          "Is Maya coming on Thursday: yes, no, or when she will know"
+        ]
+      }
+    },
+    "announce_ai": 1
+  }
+}

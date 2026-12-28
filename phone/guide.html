@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a phone line</title>
+<meta name="claude:search" content="A step by step guide for turning a spare Android phone into a phone line that an AI receptionist answers. Each step shows the instruction on the left and an animated Android phone on the right that acts out every tap, and asks you to confirm before moving on. It covers the phone settings, the USB cable and the commands on the computer. Also called a setup wizard, onboarding walkthrough or phone pairing tutorial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one instruction card with its confirmation on the left, a phone that acts the step out on the right. */
+:root{--paper:#FAFAF9;--ink:#0A0A0A;--line:#E7E5E4;--mute:#78716C;--card:#FFFFFF;--grid:10,10,10;
+--green:#22A06B;--greentext:#1a7f4b;--greenbg:#eef8f2;--amber:#b45309;--amberbg:#fdf6ec;
+--body:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#09090B;--ink:#FAFAF9;--line:#27272A;--mute:#A1A1AA;--card:#18181B;--grid:250,250,250;
+--greentext:#4cc38a;--greenbg:rgba(34,160,107,.12);--amber:#f0a44b;--amberbg:rgba(240,164,75,.1)}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#09090B;--ink:#FAFAF9;--line:#27272A;--mute:#A1A1AA;--card:#18181B;--grid:250,250,250;
+--greentext:#4cc38a;--greenbg:rgba(34,160,107,.12);--amber:#f0a44b;--amberbg:rgba(240,164,75,.1)}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{margin:0;font-family:var(--body);font-size:15px;line-height:1.55;background-color:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;
+background-image:linear-gradient(to right,rgba(var(--grid),.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(var(--grid),.04) 1px,transparent 1px);background-size:56px 56px}
+:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px;border-radius:4px}
+.micro{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mute);margin:0}
+.top{border-bottom:1px solid var(--line);background:var(--paper)}
+.top .in{max-width:1080px;min-height:56px;margin:0 auto;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.wm{font-weight:600;font-size:14px;letter-spacing:.06em;margin:0}.wm span{font-weight:400;color:var(--mute);letter-spacing:0}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 80px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:0;list-style:none}
+.dots button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);font:500 12px var(--mono);cursor:pointer;display:grid;place-items:center;padding:0}
+.dots button.done{background:var(--greenbg);border-color:transparent;color:var(--greentext)}
+.dots button.now{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px 28px 22px}
+h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.02em;margin:8px 0 8px;text-wrap:balance}
+.lead{color:var(--mute);margin:0 0 18px;max-width:58ch}
+.acts{margin:0 0 18px;padding:0;list-style:none;counter-reset:a;display:grid;gap:10px}
+.acts li{counter-increment:a;display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start;max-width:60ch}
+.acts li::before{content:counter(a);font:500 12px var(--mono);width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--mute)}
+.acts b,.see b,.ticks b{font-weight:600}
+.ticks{margin:0 0 18px;padding:0;list-style:none;display:grid;gap:8px}
+.ticks label{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer;max-width:62ch}
+.ticks input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--green)}
+.ticks label:has(input:checked){background:var(--greenbg);border-color:transparent}
+.see{border-left:3px solid var(--green);background:var(--greenbg);border-radius:0 10px 10px 0;padding:12px 16px;margin:0 0 20px;max-width:62ch}
+.see p{margin:4px 0 0}
+.cmd{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0f1115;color:#e8e8ea;border-radius:10px;padding:10px 10px 10px 14px;margin:8px 0 0;font:13px var(--mono);overflow-x:auto}
+.cmd code{white-space:nowrap}
+.cmd button{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;background:#23262d;color:#e8e8ea;border:0;border-radius:6px;padding:7px 10px;cursor:pointer;flex:none}
+.out{background:#0f1115;color:#c9cbd1;border-radius:10px;padding:12px 14px;margin:6px 0 0;font:12.5px/1.6 var(--mono);overflow-x:auto;white-space:pre}
+.out i{color:#4cc38a;font-style:normal}
+.tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--line)}
+.tabs button{font:500 14px var(--body);padding:9px 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mute);cursor:pointer;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.how{margin:0 0 8px;max-width:60ch}
+.prompt{background:#0f1115;color:#e8e8ea;border-radius:10px;margin:0 0 18px;max-width:64ch}
+.pbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-bottom:1px solid #23262d;font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:#9a9ca6}
+.pbar button{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;background:#23262d;color:#e8e8ea;border:0;border-radius:6px;padding:7px 10px;cursor:pointer}
+.prompt pre{margin:0;padding:14px 16px;font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}
+.btn{font:500 15px var(--body);padding:11px 18px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.help{display:grid;gap:6px;margin:0 0 14px}
+details{border:1px solid var(--line);border-radius:10px;padding:0 14px;max-width:62ch}
+summary{cursor:pointer;padding:10px 0;font-weight:500;font-size:14px}
+details p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.other{font-size:13px;color:var(--mute);margin:0 0 14px;max-width:62ch}
+.back{font:13px var(--body);color:var(--mute);background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline}
+.stage{position:sticky;top:20px;display:grid;justify-items:center;gap:12px}
+.cap{margin:0;min-height:44px;text-align:center;font-weight:500;font-size:14px;max-width:300px}
+.again{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute);background:none;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr);gap:24px}.stage{position:static;order:-1}.card{padding:20px 18px}}
+
+/* The phone: its own fixed light palette, it is a picture of a screen. */
+.wrap{position:relative;padding-bottom:64px}
+.phone{width:300px;height:610px;border-radius:38px;background:#111214;padding:9px;box-shadow:0 18px 44px rgba(0,0,0,.2)}
+.scr{position:relative;width:100%;height:100%;border-radius:30px;overflow:hidden;background:#f3f3f6;color:#17171c;font-family:system-ui,Roboto,sans-serif;font-size:13px;line-height:1.35}
+.sb{position:relative;z-index:6;height:28px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;font-weight:600}
+.bat{width:20px;height:10px;border:1.5px solid currentColor;border-radius:3px;position:relative;display:inline-block;vertical-align:-1px}
+.bat i{position:absolute;inset:1px;right:5px;background:currentColor;border-radius:1px}
+.scr.chg .bat i{background:#22A06B;right:1px}
+.cam{position:absolute;top:9px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#111214;z-index:7}
+.view{position:absolute;inset:28px 0 0 0;display:flex;flex-direction:column}
+.view.in{animation:slide .32s ease}
+@keyframes slide{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+.navb{position:absolute;bottom:6px;left:50%;width:96px;height:4px;margin-left:-48px;border-radius:2px;background:#8a8a92;z-index:6}
+.big{font-size:24px;font-weight:600;padding:22px 20px 12px}
+.ab{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:15px;font-weight:600}
+.ab span{font-size:20px;line-height:1;color:#55555f;font-weight:400}
+.list{flex:1;min-height:0;overflow:hidden;position:relative;padding:0 10px 40px}
+.g{background:#fff;border-radius:18px;margin:0 0 10px;overflow:hidden}
+.r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;min-height:44px;transition:background .15s}
+.g .r+.r{border-top:1px solid #eeeef2}
+.r.hit{background:#dfe8fb}
+.r.mark{background:#e9f0fe;box-shadow:inset 0 0 0 2px #2f6fed;border-radius:14px}
+.rl{font-size:13.5px}.rs{font-size:11px;color:#70707c;margin-top:1px}
+.lft{display:flex;align-items:center;min-width:0}
+.ic{width:22px;height:22px;border-radius:7px;flex:none;margin-right:10px}
+.sect{font-size:11px;color:#70707c;padding:6px 16px}
+.sw{width:36px;height:20px;border-radius:10px;background:#c9c9d1;position:relative;flex:none;transition:background .2s}
+.sw i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:#2f6fed}.sw.on i{transform:translateX(16px)}
+.finger{position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;background:rgba(20,20,30,.3);border:2px solid rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.3);opacity:0;transition:transform .55s cubic-bezier(.3,.7,.2,1),opacity .25s,box-shadow .15s,background .15s;z-index:9;pointer-events:none}
+.finger.show{opacity:1}.finger.press{background:rgba(47,111,237,.5);box-shadow:0 0 0 10px rgba(47,111,237,.2)}
+.toast{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);width:max-content;max-width:84%;background:rgba(30,30,36,.93);color:#fff;font-size:11.5px;padding:8px 14px;border-radius:18px;opacity:0;transition:opacity .25s;z-index:8;text-align:center}
+.toast.show{opacity:1}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;padding:0 10px 22px;z-index:5;animation:fade .2s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.dlg{background:#fff;border-radius:22px;padding:18px 18px 8px;width:100%}
+.dlg b{display:block;font-size:15px;margin-bottom:6px}
+.dlg p{margin:0 0 10px;font-size:12px;color:#55555f}
+.dlg .fp{font-family:ui-monospace,monospace;font-size:10.5px;word-break:break-all}
+.dlg .chk{display:flex;align-items:center;gap:10px;font-size:12.5px;padding:6px 4px;border-radius:10px;margin:0 0 6px}
+.cb{width:18px;height:18px;border-radius:50%;border:2px solid #9a9aa6;display:grid;place-items:center;flex:none}
+.cb.on{background:#2f6fed;border-color:#2f6fed}
+.cb.on::after{content:'';width:8px;height:4px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
+.btns{display:flex;justify-content:space-around;font-weight:600;color:#2f6fed;font-size:13.5px}
+.btns span{padding:9px 22px;border-radius:14px}
+.btns .hit,.chk.hit{background:#dfe8fb}
+.home{flex:1;background:linear-gradient(165deg,#cdd9f6,#e6d9f1 58%,#f5e6db);display:flex;flex-direction:column;justify-content:space-between;padding:44px 16px 30px}
+.clock{font-size:44px;font-weight:300;text-align:center;line-height:1}.clock small{display:block;font-size:12px;font-weight:500;margin-top:6px}
+.dock{display:flex;justify-content:space-between}
+.app{display:grid;justify-items:center;gap:4px;font-size:10px;padding:5px 4px;border-radius:14px;width:60px}
+.app s{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;text-decoration:none}
+.app.hit{background:rgba(255,255,255,.55)}.app.mark{background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 2px #2f6fed}
+.call{flex:1;background:#14161c;color:#fff;display:flex;flex-direction:column;align-items:center;padding:70px 20px 40px;text-align:center}
+.call .who{font-size:22px;font-weight:500}.call .st{font-size:12px;color:#b7b9c2;margin-top:6px}
+.call .face{width:76px;height:76px;border-radius:50%;background:#2a2d37;margin:34px 0 18px;display:grid;place-items:center;font-size:26px;font-weight:600}
+.bars{display:flex;gap:4px;height:30px;align-items:center;margin-top:8px}
+.bars i{width:4px;border-radius:2px;background:#4cc38a;height:8px;animation:bar 0.9s ease-in-out infinite}
+.bars i:nth-child(2){animation-delay:.15s}.bars i:nth-child(3){animation-delay:.3s}.bars i:nth-child(4){animation-delay:.45s}.bars i:nth-child(5){animation-delay:.6s}
+@keyframes bar{0%,100%{height:6px}50%{height:28px}}
+.rnd{margin-top:auto;display:flex;gap:54px}.rnd s{width:54px;height:54px;border-radius:50%;display:block}
+.lock{flex:1;background:#0d0f14;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+.lock b{font-size:40px;font-weight:300}.lock span{font-size:12px;color:#b7b9c2}
+.pill{font-size:11px;background:rgba(76,195,138,.16);color:#4cc38a;padding:6px 12px;border-radius:14px;margin-top:14px}
+.cable{position:absolute;left:50%;bottom:0;width:22px;margin-left:-11px;height:64px;opacity:0;transform:translateY(40px);transition:transform .8s cubic-bezier(.3,.7,.2,1),opacity .3s}
+.cable::before{content:'';position:absolute;left:3px;top:0;width:16px;height:16px;border-radius:3px;background:#8d8f98}
+.cable::after{content:'';position:absolute;left:8px;top:16px;width:6px;height:48px;background:#c3c5cc;border-radius:0 0 3px 3px}
+.cable.near{opacity:1;transform:translateY(22px)}.cable.in{opacity:1;transform:translateY(0)}
+@media (prefers-reduced-motion:reduce){.view.in,.dim,.bars i{animation:none}.finger,.cable,.sw,.sw i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <p class="wm">PHONE LINE <span id="for">for AI Rep</span></p>
+  <p class="micro" id="where">Connect a phone</p>
+</div></header>
+<main>
+  <section>
+    <ol class="dots" id="dots" aria-label="Steps"></ol>
+    <div class="card" id="card"></div>
+  </section>
+  <aside class="stage">
+    <div class="wrap" aria-hidden="true">
+      <div class="phone"><div class="scr" id="scr">
+        <div class="cam"></div>
+        <div class="sb"><span>9:41</span><span>5G&nbsp; <span class="bat"><i></i></span></span></div>
+        <div class="view" id="view"></div>
+        <div class="finger" id="finger"></div>
+        <div class="toast" id="toast"></div>
+        <div class="navb"></div>
+      </div></div>
+      <div class="cable" id="cable"></div>
+    </div>
+    <p class="cap" id="cap"></p>
+    <button class="again" id="again" type="button">Play again</button>
+  </aside>
+</main>
+
+<script>
+// ---------- what the phone can show ----------
+const row = (k, label, sub = '', right = '', icon = '') =>
+  `<div class="r" data-k="${k}"><div class="lft">${icon ? `<span class="ic" style="background:${icon}"></span>` : ''}<div><div class="rl">${label}</div>${sub ? `<div class="rs">${sub}</div>` : ''}</div></div>${right}</div>`;
+const sw = on => `<span class="sw${on ? ' on' : ''}"><i></i></span>`;
+const group = rows => `<div class="g">${rows.join('')}</div>`;
+const bar = title => `<div class="ab"><span>&#8249;</span>${title}</div>`;
+const gear = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>';
+
+const V = {
+  home: () => `<div class="home"><div class="clock">9:41<small>Sunday, 27 December</small></div><div class="dock">
+    <div class="app"><s style="background:#22A06B"></s>Phone</div><div class="app"><s style="background:#3d7bf0"></s>Messages</div>
+    <div class="app"><s style="background:#e2574c"></s>Camera</div><div class="app" data-k="settings"><s style="background:#5b6472">${gear}</s>Settings</div></div></div>`,
+  settings: dev => `<div class="big">Settings</div><div class="list">` +
+    group([row('', 'Connections', 'Wi-Fi, Bluetooth, SIM manager', '', '#3d7bf0'), row('', 'Connected devices', '', '', '#3d7bf0')]) +
+    group([row('', 'Modes and Routines', '', '', '#7a5af5'), row('', 'Sounds and vibration', '', '', '#7a5af5'), row('', 'Notifications', '', '', '#e2574c')]) +
+    group([row('', 'Display', '', '', '#22A06B'), row('', 'Battery', '', '', '#22A06B'), row('', 'Lock screen and AOD', '', '', '#22A06B')]) +
+    group([row('sec', 'Security and privacy', '', '', '#3d7bf0'), row('', 'Location', '', '', '#22A06B'), row('', 'Accounts and backup', '', '', '#3d7bf0')]) +
+    group([row('', 'Advanced features', '', '', '#e09f2f'), row('', 'Device care', '', '', '#22A06B'), row('', 'Apps', '', '', '#3d7bf0')]) +
+    group([row('', 'General management', '', '', '#5b6472'), row('', 'Accessibility', '', '', '#22A06B')]) +
+    group([row('', 'Software update', '', '', '#7a5af5'), row('', 'User guide', '', '', '#e09f2f'), row('', 'Remote management', '', '', '#5b6472'),
+      row('about', 'About phone', '', '', '#5b6472'), ...(dev ? [row('dev', 'Developer options', '', '', '#5b6472')] : [])]) + `</div>`,
+  about: () => bar('About phone') + `<div class="list">` +
+    group([row('', 'Product name', 'Galaxy'), row('', 'Model name', 'SM-A075F'), row('', 'Serial number', 'R5XXXXXXXXX')]) +
+    group([row('', 'Phone number', 'Unknown'), row('', 'Network', 'Your carrier')]) +
+    group([row('', 'Status information'), row('', 'Legal information'), row('soft', 'Software information'), row('', 'Battery information')]) + `</div>`,
+  software: () => bar('Software information') + `<div class="list">` +
+    group([row('', 'One UI version', '8.5'), row('android', 'Android version', '16'), row('', 'Google Play system update', '1 November 2026'),
+      row('', 'Baseband version', 'A075FXXS7CZI1'), row('', 'Kernel version', '6.12.38-android16'), row('build', 'Build number', 'BP4A.251205.006.A075FXXS7CZI1'),
+      row('', 'SE for Android status', 'Enforcing'), row('', 'Knox version', 'Knox 3.13')]) + `</div>`,
+  security: on => bar('Security and privacy') + `<div class="list"><div class="sect">Security</div>` +
+    group([row('', 'Lock screen', 'Set screen lock'), row('', 'Account security'), row('', 'Lost device protection'), row('', 'App security'), row('', 'Updates')]) +
+    `<div class="sect">Additional security settings</div>` +
+    group([row('', 'Screen lock and biometrics', 'Swipe'), row('blocker', 'Auto Blocker', 'Keep your phone safe by blocking threats and other suspicious activity', sw(on))]) + `</div>`,
+  developer: usb => bar('Developer options') + `<div class="list">` +
+    group([row('', 'On', '', sw(true))]) +
+    group([row('', 'Memory', '2.2 GB of 4 GB used'), row('', 'Bug report'), row('', 'Stay awake', 'Screen will never sleep while charging', sw(false)),
+      row('', 'Running services'), row('', 'WebView implementation', 'Android System WebView'), row('', 'Demo mode'), row('', 'Quick settings developer tiles')]) +
+    `<div class="sect">Debugging</div>` +
+    group([row('usb', 'USB debugging', 'Debug mode when USB is connected', sw(usb)), row('', 'Revoke USB debugging authorisations'),
+      row('', 'Wireless debugging', 'Debug mode when Wi-Fi is connected', sw(false)), row('', 'Disable adb authorisation timeout', '', sw(false))]) + `</div>`,
+  usbDialog: () => `<div class="dim"><div class="dlg"><b>Allow USB debugging?</b><p>USB debugging is intended for development purposes only. Use it to copy data between your computer and your phone.</p>
+    <div class="btns"><span>Cancel</span><span data-k="ok">OK</span></div></div></div>`,
+  allowDialog: () => `<div class="dim"><div class="dlg"><b>Allow USB debugging?</b><p>The computer's RSA key fingerprint is:</p><p class="fp">4F:2A:9C:71:0B:D3:5E:88:A1:6C:27:F0:93:4D:E2:15</p>
+    <div class="chk" data-k="always"><span class="cb"></span>Always allow from this computer</div>
+    <div class="btns"><span>Cancel</span><span data-k="allow">Allow</span></div></div></div>`,
+  ringing: () => `<div class="call"><div class="st">Incoming call</div><div class="face">?</div><div class="who">202 555 0142</div><div class="st">Mobile</div>
+    <div class="rnd"><s style="background:#e2574c"></s><s style="background:#22A06B"></s></div></div>`,
+  incall: () => `<div class="call"><div class="st" id="tmr">00:00</div><div class="face">?</div><div class="who">202 555 0142</div><div class="pill">${ENVOY ? 'Envoy is talking' : 'Answered by your rep'}</div>
+    <div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="rnd"><s style="background:#e2574c"></s></div></div>`,
+  lock: () => `<div class="lock"><b>9:41</b><span>Charging over USB</span><div class="pill">Line ready for calls</div></div>`,
+};
+
+// ---------- the director: plays one step's scene on the phone, stops when another starts ----------
+const $ = s => document.querySelector(s);
+const view = $('#view'), scr = $('#scr'), finger = $('#finger'), toastEl = $('#toast'), cap = $('#cap'), cable = $('#cable');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+class Stop extends Error {}
+let turn = 0, toastTimer;
+
+function director() {
+  const me = ++turn;
+  const live = () => { if (me !== turn) throw new Stop(); };
+  const wait = ms => new Promise(r => setTimeout(r, still ? 0 : ms)).then(live);
+  const el = k => view.querySelector(`[data-k="${k}"]`);
+  const reach = async target => {
+    const list = target.closest('.list');
+    if (!list) return;
+    list.scrollTo({ top: Math.max(0, target.offsetTop - list.clientHeight * 0.45), behavior: still ? 'auto' : 'smooth' });
+    await wait(650);
+  };
+  return {
+    wait,
+    say: text => { live(); cap.textContent = text; },
+    async show(html, text) {
+      live(); view.innerHTML = html; finger.classList.remove('show'); if (text) cap.textContent = text;
+      view.classList.remove('in'); void view.offsetWidth; view.classList.add('in');
+      await wait(900);
+    },
+    async dialog(html, text) { live(); view.insertAdjacentHTML('beforeend', html); if (text) cap.textContent = text; await wait(1100); },
+    closeDialog() { view.querySelector('.dim')?.remove(); finger.classList.remove('show'); },
+    async tap(k, text, quick) {
+      const target = el(k); live(); if (text) cap.textContent = text;
+      if (!quick) await reach(target);
+      const spot = (target.querySelector('.sw') || target).getBoundingClientRect(), base = scr.getBoundingClientRect();
+      finger.style.transform = `translate(${spot.left - base.left + spot.width / 2 - 17}px,${spot.top - base.top + spot.height / 2 - 17}px)`;
+      finger.classList.add('show');
+      await wait(quick ? 160 : 800);
+      finger.classList.add('press'); target.classList.add('hit');
+      await wait(quick ? 170 : 300);
+      finger.classList.remove('press'); target.classList.remove('hit');
+      await wait(quick ? 120 : 260);
+    },
+    async mark(k, text) { const target = el(k); live(); finger.classList.remove('show'); await reach(target); target.classList.add('mark'); if (text) cap.textContent = text; },
+    flip(k, on) { el(k).querySelector('.sw').classList.toggle('on', on); },
+    tick(k) { el(k).querySelector('.cb').classList.add('on'); },
+    toast(text, ms = 1500) { live(); toastEl.textContent = text; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); },
+    cable(state) { cable.className = 'cable' + (state ? ' ' + state : ''); },
+    charging(on) { scr.classList.toggle('chg', on); },
+    timer(s) { const t = view.querySelector('#tmr'); if (t) t.textContent = '00:0' + s; },
+  };
+}
+
+const scenes = {
+  async need(d) { await d.show(V.home(), 'Have the phone in your hand, unlocked.'); await d.wait(3000); },
+  async version(d) {
+    await d.show(V.home(), 'Open Settings');
+    await d.tap('settings', 'Tap Settings');
+    await d.show(V.settings(false), 'Scroll to the bottom');
+    await d.tap('about', 'Tap About phone');
+    await d.show(V.about(), 'About phone');
+    await d.tap('soft', 'Tap Software information');
+    await d.show(V.software(), 'Read the Android version');
+    await d.mark('android', 'Android version must be 13 or higher');
+    await d.wait(3000);
+  },
+  async developer(d) {
+    await d.show(V.software(), 'Find Build number');
+    await d.tap('build', 'Tap Build number: 1 of 7');
+    for (let i = 2; i <= 7; i++) {
+      await d.tap('build', `Tap Build number: ${i} of 7`, true);
+      if (i >= 3 && i < 7) d.toast(`You are now ${7 - i} step${7 - i > 1 ? 's' : ''} away from being a developer.`, 900);
+      await d.wait(330);
+    }
+    d.toast('Developer mode has been turned on.', 2600);
+    d.say('The phone confirms with a small message');
+    await d.wait(2800);
+    await d.show(V.settings(true), 'Settings has a new last row');
+    await d.mark('dev', 'Developer options now sits at the bottom of Settings');
+    await d.wait(3000);
+  },
+  async blocker(d) {
+    await d.show(V.settings(true), 'Open the first Settings screen');
+    await d.tap('sec', 'Tap Security and privacy');
+    await d.show(V.security(true), 'Scroll down to Additional security settings');
+    await d.tap('blocker', 'Switch Auto Blocker off');
+    d.flip('blocker', false);
+    await d.wait(500);
+    await d.mark('blocker', 'Auto Blocker is off: the switch is grey');
+    await d.wait(3000);
+  },
+  async usb(d) {
+    await d.show(V.settings(true), 'Scroll to the very bottom of Settings');
+    await d.tap('dev', 'Tap Developer options');
+    await d.show(V.developer(false), 'Scroll down to the heading Debugging');
+    await d.tap('usb', 'Switch USB debugging on');
+    await d.dialog(V.usbDialog(), 'The phone asks: Allow USB debugging?');
+    await d.tap('ok', 'Tap OK');
+    d.closeDialog(); d.flip('usb', true);
+    await d.wait(500);
+    await d.mark('usb', 'USB debugging is on: the switch is blue');
+    await d.wait(3000);
+  },
+  async plug(d) {
+    await d.show(V.home(), 'Plug the cable into the phone');
+    d.cable('near'); await d.wait(1100);
+    d.cable('in'); await d.wait(1000);
+    d.charging(true); d.toast('Charging', 1800);
+    d.say('Plug the other end into the computer. The phone starts charging.');
+    await d.wait(3400);
+  },
+  async allow(d) {
+    await d.show(V.home(), 'Run the check on the computer, then look at the phone');
+    await d.wait(1300);
+    await d.dialog(V.allowDialog(), 'The phone asks: Allow USB debugging?');
+    await d.tap('always', 'Tick Always allow from this computer');
+    d.tick('always'); await d.wait(600);
+    await d.tap('allow', 'Tap Allow');
+    d.closeDialog(); d.toast('USB debugging connected', 2200);
+    d.say('The computer is let in. The check on the computer finishes.');
+    await d.wait(3200);
+  },
+  async call(d) {
+    if (!ENVOY) { await d.show(V.ringing(), 'Call the phone from another phone. It rings.'); await d.wait(2400); }
+    await d.show(V.incall(), ENVOY ? 'Nobody touches it: the phone dials and Envoy talks' : 'Nobody touches it: your rep answers and talks');
+    for (let s = 1; s <= 6; s++) { d.timer(s); await d.wait(1000); }
+  },
+  async keep(d) { await d.show(V.lock(), 'Leave it plugged in. The line is ready.'); await d.wait(4000); },
+};
+
+// ---------- the steps ----------
+// One page for AI Rep and for Envoy: the Worker sets data-product on <html>. Opened from disk it is AI Rep's.
+const ENVOY = document.documentElement.dataset.product === 'envoy';
+const P = ENVOY ? { name: 'Envoy', does: 'Envoy makes its calls from this number' } : { name: 'AI Rep', does: 'your rep answers every call to it' };
+$('#for').textContent = 'for ' + P.name;
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const cmd = text => `<div class="cmd"><code>${text}</code><button type="button" data-copy="${text}">Copy</button></div>`;
+const numbered = lines => lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
+const assistant = `Open the AI assistant you use on this computer, one that can run commands, such as Claude Code. Start it in your ${P.name} folder and give it this:`;
+
+const callPrompt = `Have Envoy make one call through my Android phone. The phone is plugged into this computer by USB.\n\n` + numbered([
+  'Ask me for the address of the errand. I copy it from the page of the errand in Envoy.',
+  'Tell me the number that errand calls and wait for my yes: this places a real call.',
+  'Go to the "phone" folder inside my Envoy folder (the folder that holds wrangler.json).',
+  'Run: node bridge.mjs <the address I gave you>   and leave it running until it ends by itself.',
+  'While it runs, show me the lines of the call as they come. If Envoy asks me a question, tell me to answer it on the page of the errand.',
+]) + `\n\nWhen it ends, tell me what the call brought back. Change nothing else on this computer.`;
+
+const checkPrompt = `Connect my Android phone as the phone line of ${P.name}. The phone is plugged into this computer by USB.\n\n` + numbered([
+  `Go to the "phone" folder inside my ${P.name} folder (the folder that holds wrangler.json).`,
+  'Run: npm install   (only needed the first time)',
+  'Run: npm run connect',
+  'If it says the phone tools (adb) are missing, tell me, install them (on a Mac: brew install android-platform-tools) and run the check again.',
+  'If it says to look at the phone, tell me to tick "Always allow from this computer" and tap "Allow" on the phone, then wait for it to go on.',
+  'For any other line marked with a cross, tell me in plain words what to do on the phone or the cable, wait for me, and run the check again.',
+]) + `\n\nYou are done when it prints "The phone is ready to be your line". Tell me so, and change nothing else on this computer.`;
+
+const linePrompt = `Start my AI Rep phone line and keep it running.\n\n` + numbered([
+  'Go to the "phone" folder inside my AI Rep folder.',
+  'Run: node bridge.mjs   and keep it running in the background. It starts in practice mode: the rep talks, nothing is booked or emailed.',
+  'If it lists several businesses, ask me which one is mine and run it again with that id: node bridge.mjs <id>',
+  'Tell me when it prints "waiting for calls". I will then call the phone from another phone.',
+  'While I am on the call, show me the lines it prints, so I can see what the rep heard and said.',
+  'When I say I am happy with it, stop it and start it for real: node bridge.mjs --real   (with the id, if you needed one)',
+]) + `\n\nIf it prints "problem", read me the message and help me fix it. Change no other file.`;
+
+const steps = [
+  { key: 'need', where: 'Before you start', title: 'What you need', ok: 'I have all four',
+    why: 'About ten minutes, one phone, one cable. Tick each line once it is true.',
+    ticks: [`<b>An Android phone with a working SIM card.</b> Use a spare phone: once it is connected, ${P.does}.`,
+      '<b>A USB cable that carries data.</b> The cable that came with the phone always does. Some cheap cables only charge.',
+      `<b>A computer that stays on, with your ${P.name} folder on it.</b> It sits between the phone and ${P.name}. We tested on a Mac.`,
+      '<b>The phone is charged, unlocked and in your hand.</b>'] },
+  { key: 'version', where: 'On the phone', title: 'Check the Android version', ok: 'It says 13 or higher',
+    why: 'The line needs Android 13 or newer. This takes one look.',
+    acts: ['Open <b>Settings</b>, the gear icon.', 'Scroll to the bottom and tap <b>About phone</b>.', 'Tap <b>Software information</b>.', 'Read the number under <b>Android version</b>.'],
+    see: 'A number that is <b>13 or higher</b>. On our test phone it says 16.',
+    help: [['It says 12 or lower', 'This phone cannot be a line. The part of Android that lets a program hear and speak in a call arrived in version 13. Look in Settings, Software update, for a newer version, or use another phone.'],
+      ['I cannot find About phone', 'It is one of the last rows in Settings. You can also tap the magnifier at the top of Settings and type About phone.']],
+    other: 'On other brands it is Settings, About phone, Android version. Sometimes About phone sits under Settings, System.' },
+  { key: 'developer', where: 'On the phone', title: 'Turn on Developer options', ok: 'I see the message',
+    why: 'Android keeps the switch we need in a hidden menu called Developer options. Seven taps on the build number reveal it. Nothing else on the phone changes.',
+    acts: ['Stay on <b>Software information</b>.', 'Tap <b>Build number</b> seven times in a row.', 'If the phone asks for your PIN or pattern, enter it.'],
+    see: 'A small message: <b>Developer mode has been turned on.</b> A new row, <b>Developer options</b>, now sits at the very bottom of Settings.',
+    help: [['Nothing happens when I tap', 'Tap the words Build number themselves, seven quick taps. After the third tap a countdown message appears.'],
+      ['It says developer mode is already on', 'Good, it was turned on before. Go on to the next step.']],
+    other: 'On other brands: Settings, About phone, Build number, seven taps.' },
+  { key: 'blocker', where: 'On the phone, Samsung only', title: 'Turn off Auto Blocker', ok: 'Auto Blocker is off', skip: 'My phone is not a Samsung',
+    why: 'Samsung phones have a guard that blocks commands sent over the USB cable. While it is on, the computer cannot reach the phone.',
+    acts: ['Go back to the first <b>Settings</b> screen.', 'Tap <b>Security and privacy</b>.', 'Scroll down to <b>Additional security settings</b>.', 'Switch <b>Auto Blocker</b> off.', 'If the phone asks you to confirm, tap <b>Turn off</b>.'],
+    see: 'The switch next to <b>Auto Blocker</b> is grey.',
+    help: [['I cannot find Auto Blocker', 'Only Samsung Galaxy phones have it. On any other brand, skip this step.']] },
+  { key: 'usb', where: 'On the phone', title: 'Turn on USB debugging', ok: 'USB debugging is on',
+    why: 'This is the switch that lets your computer work the phone through the cable: answer, dial, and carry the sound of the call.',
+    acts: ['Go back to <b>Settings</b> and scroll to the very bottom.', 'Tap <b>Developer options</b>.', 'Scroll down to the heading <b>Debugging</b>.', 'Switch <b>USB debugging</b> on.', 'The phone asks <b>Allow USB debugging?</b> Tap <b>OK</b>.'],
+    see: 'The switch next to <b>USB debugging</b> is blue.',
+    help: [['The switch is grey and will not move', 'Auto Blocker is still on. Go back one step and turn it off.'],
+      ['I do not see Developer options', 'Go back two steps and tap Build number seven times.']],
+    other: 'On other brands: Settings, System, Developer options, USB debugging.' },
+  { key: 'plug', where: 'Phone and computer', title: 'Plug the phone into the computer', ok: 'It is plugged in and charging', cable: true,
+    why: 'The cable carries everything: the commands and the sound of the call. It also keeps the phone charged.',
+    acts: ['Plug the cable into the phone.', 'Plug the other end straight into the computer, not into a keyboard or a screen.', 'If the phone asks <b>Allow access to phone data?</b>, either answer is fine.'],
+    see: 'The phone shows that it is <b>charging</b>.',
+    help: [['It does not charge', 'Try another socket on the computer, then another cable.']] },
+  { key: 'allow', where: 'On the computer, then the phone', title: 'Let this computer in', ok: 'I see five ticks', cable: true,
+    why: 'The phone only obeys computers you approve. You approve this one once, while a short check runs on the computer.',
+    ai: { intro: assistant, prompt: checkPrompt, ok: 'My assistant says the phone is ready',
+      acts: ['Your assistant runs the check. When it tells you to, look at the phone: it asks <b>Allow USB debugging?</b> and shows a long code.',
+        'Tick <b>Always allow from this computer</b>, then tap <b>Allow</b>.'],
+      see: 'Your assistant tells you: <b>The phone is ready to be your line.</b>' },
+    acts: [`On the computer, open <b>Terminal</b> in your ${P.name} folder and go into its phone folder.` + cmd('cd phone'),
+      'The first time only, fetch what it needs.' + cmd('npm install'),
+      'Run the check.' + cmd('npm run connect'),
+      'Look at the phone. It asks <b>Allow USB debugging?</b> and shows a long code.',
+      'Tick <b>Always allow from this computer</b>, then tap <b>Allow</b>.'],
+    see: 'Terminal ends like this:<div class="out">Checking the phone\n  <i>✓</i> the phone tools (adb) are on this computer\n  <i>✓</i> the phone allows this computer\n  <i>✓</i> SM-A075F, Android 16\n  <i>✓</i> the SIM card is ready\n  <i>✓</i> this phone lets us hear and speak in a call\n\nThe phone is ready to be your line.</div>',
+    help: [['It says the phone tools (adb) are missing', 'Install them once. On a Mac, run <b>brew install android-platform-tools</b> in Terminal, then run the check again.'],
+      ['The phone shows no question', 'Unplug the cable and plug it in again while the check is waiting. Still nothing: on the phone open Developer options, tap Revoke USB debugging authorisations, and run the check again.'],
+      ['It says no phone found on the cable', 'Three things to check: USB debugging is on, Auto Blocker is off, and the cable carries data. Try the cable that came with the phone.'],
+      ['It says this phone does not open call sound to us', 'The maker of this phone blocks it, so this model cannot be a line. The phone we tested is a Samsung Galaxy A07 with Android 16.']] },
+  !ENVOY && { key: 'call', where: 'On the computer', title: 'Put your rep on the line', ok: 'My rep answered the call', cable: true,
+    why: 'One command starts the line. From then on your rep answers every call to this phone.',
+    ai: { intro: 'In the same conversation with your AI assistant, give it this:', prompt: linePrompt,
+      acts: ['Wait until your assistant says the line is <b>waiting for calls</b>.', 'Call the phone number of this phone from another phone.',
+        'Your rep picks up. Talk to it, then hang up.', 'Happy with it? Tell your assistant: <b>start it for real</b>.'],
+      see: 'The phone answers by itself and you hear your rep. Your assistant shows you what was said.' },
+    acts: ['In the same Terminal window, start the line.' + cmd('node bridge.mjs'),
+      'It starts in practice mode: your rep talks, but nothing is booked or emailed.',
+      'Call the phone number of this phone from another phone.',
+      'Your rep picks up. Talk to it, then hang up.',
+      'Happy with it? Press <b>Ctrl C</b> to stop, then start it for real.' + cmd('node bridge.mjs --real')],
+    see: 'Terminal says <b>waiting for calls</b>. When you call, the phone answers by itself and you hear your rep.',
+    help: [['The phone rings but nobody answers', 'Check that the line still says waiting for calls and that the cable is in, then call again.'],
+      ['It lists several businesses', 'This AI Rep has more than one business. Start the line again with the id it shows next to yours, for example <b>node bridge.mjs the-id-it-showed</b>.']] },
+  !ENVOY && { key: 'keep', where: 'Every day', title: 'Keep the line up', ok: 'Got it, finish', cable: true,
+    why: 'The line works as long as three things stay true. Tick each one.',
+    ticks: ['<b>The cable stays plugged in.</b>', '<b>The computer stays on</b> and is set to never go to sleep.',
+      '<b>The line keeps running.</b> The window it was started in stays open. If it was closed, or the computer restarted, start the line again the same way.'],
+    note: 'If the phone was unplugged for more than a week, it asks <b>Allow USB debugging?</b> again. Tap <b>Allow</b>. If anything else stops working, run the check from step 7 again: it names the part that is wrong. One limit today: the line answers up to 30 calls a day for a business, test calls in the browser included. Past that it picks up and hangs up until the next day.' },
+  ENVOY && { key: 'call', where: 'On the computer', title: 'Let Envoy make a call', ok: 'Envoy made the call', cable: true,
+    why: 'One command makes one call: the phone dials the number of an errand, Envoy talks, and what it brings back lands on the errand.',
+    ai: { intro: 'In the same conversation with your AI assistant, give it this:', prompt: callPrompt,
+      acts: ['In Envoy, open the errand you want called and copy the address of its page.',
+        'Give the address to your assistant, and say yes when it shows you the number.',
+        'The phone dials by itself. Follow the call word for word on the page of the errand, and answer there if Envoy asks you something.'],
+      see: 'The phone dials by itself and hangs up by itself. The errand then shows what Envoy brought back.' },
+    acts: ['In Envoy, open the errand you want called and copy the address of its page.',
+      'In the same Terminal window, start the call with that address. This is a real call to the number of the errand.' + cmd('node bridge.mjs the-address-you-copied'),
+      'Follow the call word for word on the page of the errand, and answer there if Envoy asks you something.',
+      'It hangs up by itself when Envoy is finished. To end it sooner, press <b>Ctrl C</b>.'],
+    see: 'Terminal shows the call line by line, and at the end where to read what it brought back.',
+    note: 'This part is new. Make the first call to your own mobile, with an errand that says so: you hear how Envoy sounds before it calls anybody else. While a call is on, the cable stays in and the computer stays awake.',
+    help: [['It asks which errand', 'Give it the address of the page of the errand, copied from the browser.'],
+      ['It says Envoy is already on a call for this errand', 'An earlier call of this errand has not ended yet. Look at the page of the errand, and try again when that call is over.'],
+      ['The other side does not react when Envoy presses a key', 'Envoy presses keys as tones inside the call. Some lines want longer tones: put <b>TONE_MS=300</b> in front of the command and call again.']] },
+].filter(Boolean);
+
+// ---------- the left side ----------
+const KEY = 'phone-line-guide-1';
+let state = { step: 0, ticks: {}, manual: {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } };
+const card = $('#card'), dots = $('#dots');
+
+function play() {
+  const s = steps[Math.min(state.step, steps.length - 1)], d = director();
+  toastEl.classList.remove('show'); scr.classList.toggle('chg', Boolean(s.cable)); cable.className = 'cable' + (s.cable && s.key !== 'plug' ? ' in' : '');
+  (async () => { for (;;) { await scenes[state.step >= steps.length ? 'keep' : s.key](d); if (still) return; await d.wait(1600); } })()
+    .catch(e => { if (!(e instanceof Stop)) throw e; });
+}
+
+function go(n) { state.step = Math.max(0, Math.min(steps.length, n)); save(); render(); window.scrollTo({ top: 0, behavior: 'auto' }); }
+
+function render() {
+  const n = state.step, last = steps.length;
+  dots.innerHTML = steps.map((s, i) => `<li><button type="button" data-go="${i}" class="${i < n ? 'done' : i === n ? 'now' : ''}" aria-label="Step ${i + 1}: ${s.title}"${i === n ? ' aria-current="step"' : ''}>${i < n ? '✓' : i + 1}</button></li>`).join('');
+  $('#where').textContent = n >= last ? 'Connected' : `Step ${n + 1} of ${last}`;
+  if (n >= last) {
+    card.innerHTML = `<p class="micro">Done</p><h1>This phone is now your phone line</h1>
+      <p class="lead">${ENVOY ? 'Envoy dials an errand through it whenever you start a call from this computer. For that the cable is in and the computer is on.'
+        : 'Your rep answers every call to it, for as long as the cable is in, the computer is on and the line is running.'}</p>
+      <div class="see"><p class="micro">If it ever stops</p><p>Run the check from step 7 again. It looks at the phone and names the part that is wrong.</p></div>
+      <div class="go"><button class="btn" type="button" data-go="0">Go through the steps again</button></div>`;
+    return play();
+  }
+  const s = steps[n], id = i => `${s.key}-${i}`;
+  const byHand = Boolean(state.manual[s.key]), path = s.ai && !byHand ? s.ai : s;
+  const need = s.ticks ? s.ticks.some((_, i) => !state.ticks[id(i)]) : false;
+  card.innerHTML = `<p class="micro">Step ${n + 1} of ${last} / ${s.where}</p><h1>${s.title}</h1><p class="lead">${s.why}</p>` +
+    (s.ai ? `<div class="tabs" role="tablist">${[['ai', 'Ask your AI assistant'], ['hand', 'Do it by hand']].map(([k, label]) =>
+      `<button type="button" role="tab" data-path="${k}" aria-selected="${(k === 'hand') === byHand}">${label}</button>`).join('')}</div>` : '') +
+    (path.prompt ? `<p class="how">${path.intro}</p><div class="prompt"><div class="pbar"><span>Prompt for your assistant</span><button type="button" data-from="prompt">Copy</button></div><pre id="prompt">${esc(path.prompt)}</pre></div>` : '') +
+    (path.acts ? `<ol class="acts">${path.acts.map(a => `<li><div>${a}</div></li>`).join('')}</ol>` : '') +
+    (s.ticks ? `<ul class="ticks">${s.ticks.map((t, i) => `<li><label for="${id(i)}"><input type="checkbox" id="${id(i)}"${state.ticks[id(i)] ? ' checked' : ''}><span>${t}</span></label></li>`).join('')}</ul>` : '') +
+    (path.see ? `<div class="see"><p class="micro">You should now see</p><div>${path.see}</div></div>` : '') +
+    (s.note ? `<p class="other">${s.note}</p>` : '') +
+    `<div class="go"><button class="btn pri" type="button" id="ok"${need ? ' disabled' : ''}>${path.ok || s.ok}</button>${s.skip ? `<button class="btn" type="button" id="skip">${s.skip}</button>` : ''}</div>` +
+    (s.help ? `<div class="help">${s.help.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>` : '') +
+    (s.other ? `<p class="other">${s.other}</p>` : '') +
+    (n ? `<button class="back" type="button" data-go="${n - 1}">Back to the step before</button>` : '');
+  play();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.go) go(Number(t.dataset.go));
+  else if (t.id === 'ok' || t.id === 'skip') go(state.step + 1);
+  else if (t.id === 'again') play();
+  else if (t.dataset.path) { state.manual[steps[state.step].key] = t.dataset.path === 'hand'; save(); render(); }
+  else if (t.dataset.copy || t.dataset.from) {
+    const text = t.dataset.copy || document.getElementById(t.dataset.from).textContent;
+    navigator.clipboard.writeText(text).then(() => { t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 1400); }).catch(() => { t.textContent = 'Select and copy'; });
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.type !== 'checkbox') return;
+  state.ticks[e.target.id] = e.target.checked; save();
+  const s = steps[state.step];
+  $('#ok').disabled = s.ticks.some((_, i) => !state.ticks[`${s.key}-${i}`]);
+});
+
+// Where the page is republished while open, the host hands the state back; otherwise the browser keeps it.
+function start(kept) {
+  let old = kept && typeof kept.step === 'number' ? kept : null;
+  if (!old) try { old = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* none */ }
+  if (old && typeof old.step === 'number') state = { step: Math.min(old.step, steps.length), ticks: old.ticks || {}, manual: old.manual || {} };
+  window.claude?.hot?.snapshot?.(() => state);
+  render();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
+</script>
+</body>
+</html>

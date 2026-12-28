@@ -1,0 +1,20 @@
+{
+  "name": "envoy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Envoy: an assistant that makes your phone calls. It gets through the menu, waits on hold, talks to the person and brings back the answer. On your own Cloudflare and OpenAI accounts.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8835",
+    "test:text": "node scripts/text-test.mjs",
+    "check:line": "node scripts/line-check.mjs"
+  },
+  "dependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
