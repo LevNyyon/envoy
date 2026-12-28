@@ -416,7 +416,7 @@ async function handle(req, env) {
         .bind(b.name || '', b.kind || '', b.phone || '', b.address || '', validTz(b.tz) ? b.tz : 'America/New_York', b.about || '', b.rep_name || 'Avery', b.notes || '', b.announce_ai ? 1 : 0, cleanEmail(b.calendar) || '', cleanEmail(b.send_as) || '', id),
       ...Object.entries(b.errands || {}).flatMap(([k, e]) => [
         env.DB.prepare('INSERT INTO errands (id, business_id, created_at, updated_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING').bind(`${id}-${k}`, id, at, at),
-        env.DB.prepare('UPDATE errands SET title = ?, org = ?, number = ?, goal = ?, details = ?, bring = ?, menu = ? WHERE id = ? AND business_id = ?').bind(e.title || '', e.org || '', dialable(e.number), e.goal || '', e.details || '', (e.bring || []).join('\n'), e.menu || '', `${id}-${k}`, id),
+        env.DB.prepare("UPDATE errands SET title = ?, org = ?, number = ?, goal = ?, details = ?, bring = ?, menu = ?, call_at = '' WHERE id = ? AND business_id = ?").bind(e.title || '', e.org || '', dialable(e.number), e.goal || '', e.details || '', (e.bring || []).join('\n'), e.menu || '', `${id}-${k}`, id),
       ]),
     ]);
     return json({ ok: true, id });
@@ -514,6 +514,8 @@ async function handle(req, env) {
       return go(home);
     }
     if (rest !== '') return go(`${home}/e/${errand.id}`);
+    // the yes was for this number and these words: while a time is set only a person changes them
+    if (user.machine && errand.call_at) return json({ error: 'A person set a time for this call. Only a person changes it, in the app.' }, 403);
     const e = errandFields(f);
     if (!e.org || !e.goal) return go(`${home}/e/${errand.id}?bad=1&msg=${encodeURIComponent('An errand needs who to call and what to get done.')}`);
     await run(env, 'UPDATE errands SET title = ?, org = ?, number = ?, goal = ?, details = ?, bring = ?, menu = ?, max_wait = ?, updated_at = ? WHERE id = ?', e.title || `${e.org}`, e.org, e.number, e.goal, e.details, e.bring, e.menu, e.max_wait, now(), errand.id);
