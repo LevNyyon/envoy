@@ -75,7 +75,8 @@ export function toolsFor(errand, actions = [], biz = {}) {
         number: str('For a call to another number than this one: the number they gave.') } } },
     { name: 'finish',
       description: 'End the call. The system decides whether the outcome holds, says your last words on the line and hangs up. After it returned finished true you say nothing more.',
-      parameters: { type: 'object', additionalProperties: false, required: ['outcome', 'last_words', 'summary', 'next_step'], properties: {
+      parameters: { type: 'object', additionalProperties: false, required: ['outcome', 'left_open', 'last_words', 'summary', 'next_step'], properties: {
+        left_open: { type: 'boolean', description: 'true when an answer or a step is still to come after this call: they do not know yet, they will know tomorrow, they want to be called back, something has to be sent. Then suggest_follow_up comes first. false when all of it is settled.' },
         outcome: { type: 'string', enum: OUTCOMES, description: 'done: everything to bring back is noted. partial: some of it. needs_you: the office must do something itself. voicemail: you left a message. failed: nothing came of it.' },
         last_words: str('What is said on the line right before hanging up: your thank you and goodbye, or the whole voicemail message. Never empty: without it the call goes on.'),
         summary: str('For the office, not said on the line: what happened on the call, in two or three plain sentences they can act on.'),
@@ -267,7 +268,9 @@ const RUN = {
     await run(env, 'INSERT INTO notes (business_id, errand_id, call_id, item, value, at) VALUES (?,?,?,?,?,?)', ctx.biz.id, errand.id, call.id, item, value, now());
     await fire(env, ctx, 'note_taken', { errand: errand.title || errand.org, org: errand.org, item, value });
     const have = new Set((await notesOf(env, call.id)).map((n) => n.item));
-    return { saved: true, still_missing: bring.filter((b) => !have.has(b)) };
+    // a long number is read back while they are still there. On a spoken call the voice does that by itself, in passing
+    const code = ctx.channel === 'text' && item !== ALWAYS[1] && (/(?:[A-Z]{1,4}-?)?\d(?:[ -]?\d){3,}/.exec(value) || [])[0];
+    return { saved: true, still_missing: bring.filter((b) => !have.has(b)), ...(code && !/^(19|20)\d\d$/.test(code) ? { say: `Read ${code} back to them in your next words, to be sure of it.` } : {}) };
   },
 
   async ask_owner(env, ctx, { question }) {
@@ -289,7 +292,7 @@ const RUN = {
   },
 
   // last_words are said on the line by whoever holds it, right before it hangs up
-  async finish(env, ctx, { outcome, last_words = '', summary = '', next_step = '' }) {
+  async finish(env, ctx, { outcome, last_words = '', summary = '', next_step = '', left_open = false }) {
     const { errand, call } = ctx;
     if (!OUTCOMES.includes(outcome)) outcome = 'partial';
     summary = plain(summary, 1500); next_step = plain(next_step, 500); last_words = String(last_words || '').trim().slice(0, 600);
@@ -300,6 +303,7 @@ const RUN = {
     if (outcome !== 'voicemail' && await asked() && (await settle(ctx), await asked())) return { finished: false, reason: 'question_open', say: 'You just asked them something. Say nothing more and wait for the answer.' };
     const have = new Set((await notesOf(env, call.id)).map((n) => n.item)); const missing = bringOf(errand).filter((b) => !have.has(b));
     if (outcome === 'done' && missing.length) return { finished: false, reason: 'missing', missing, say: 'Not everything is noted yet. Ask for what is missing and note it, or finish with outcome partial.' };
+    if (left_open === true && outcome !== 'voicemail' && !(await one(env, 'SELECT id FROM followups WHERE call_id = ?', call.id))) return { finished: false, reason: 'suggest_first', say: 'Something is left open: call suggest_follow_up with the one next step, then finish again.' };
     if (summary.length < 10) return { finished: false, reason: 'need_summary', say: 'Give a summary of what happened on the call.' };
     await closeErrand(env, ctx, { outcome, summary, next_step });
     return { finished: true, outcome, last_words, ...(ctx.dry ? { practice: true } : {}) };
@@ -357,7 +361,7 @@ export async function runTool(env, ctx, name, args = {}) {
 export async function turn(env, ctx, text) {
   const { brain } = buildPrompts(ctx.biz, ctx.errand, { ...ctx, answers: await getAnswers(env, ctx.errand.id), events: await eventsOf(env, ctx.errand.id, ctx.call.id, ctx.now) });
   const tools = toolsFor(ctx.errand, ctx.actions, ctx.biz).map((t) => ({ type: 'function', ...t })); const used = [], said = [];
-  let input = [{ role: 'user', content: text }], prev = ctx.call.thread || undefined, over = false;
+  let input = [{ role: 'user', content: text }], prev = ctx.call.thread || undefined, over = false, again = false;
   await logTurn(env, ctx.call.id, 'line', text);
   const done = async () => {
     const words = said.filter((x) => !WAITING.test(x)); const reply = (words.length ? words : said.slice(0, 1)).join(' ').trim(); // "(waiting)" is silence: it never rides along with words
@@ -368,6 +372,7 @@ export async function turn(env, ctx, text) {
   for (let i = 0; i < 6; i++) {
     const r = await openai.call(env, { op: 'respond', model: env.BRAIN_MODEL, instructions: brain, input, tools, previous_response_id: prev, timeout_ms: 40000 });
     if (r.error) return { error: r.error };
+    if (!r.text.trim() && !r.output.some((o) => o.type === 'function_call') && !said.length && !again) { again = true; continue; } // now and then an answer comes back with nothing in it: the same line once more
     prev = r.id;
     const calls = r.output.filter((o) => o.type === 'function_call');
     if (r.text.trim()) said.push(r.text.trim());

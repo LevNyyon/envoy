@@ -79,6 +79,7 @@ said('envoy', 'Can you send a technician?'); assert.equal((await runTool(env, ct
 said('line', 'No, sorry.'); assert.ok((await runTool(env, ctx(), 'finish', end)).finished);
 // what is next: checked like the calendar, one a call, only a number that was said, and nothing happens before a yes
 sql.exec("DELETE FROM turns; UPDATE errands SET number = '+15185550100', details = 'Account 7740' WHERE id = 'e1'; UPDATE calls SET outcome = '', summary = 'They will know tomorrow.', started_at = '2026-12-28T10:00:00.000Z' WHERE id = 'c1'"); said('line', 'Call me back tomorrow evening, on 518 555 0177.');
+assert.equal((await runTool(env, ctx(), 'finish', { ...end, left_open: true })).reason, 'suggest_first'); // an open end is never just hung up on
 const idea = { kind: 'call', title: 'Ask Kim if the part arrived', why: 'She will know tomorrow evening.', ask: 'Did the part arrive?', date: day, weekday, start: '19:00' };
 assert.equal((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, weekday: dowOf(addDays(day, 1)) })).reason, 'wrong_weekday');
 assert.equal((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, number: '+1 518 555 9999' })).reason, 'number_not_heard');
