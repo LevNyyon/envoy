@@ -57,24 +57,34 @@ function pastCall(c, { biz, errand, turns, trail, notes, open }) {
   });
   const log = [ev(c.started_at, `Called ${errand.number || errand.org}`), ...(c.answered_at ? [ev(c.answered_at, 'Picked up')] : []), ...tools, ...(c.ended_at ? [ev(c.ended_at, c.answered_at ? 'Call ended' : 'Ended without an answer')] : [])]
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map((r) => r[1]).join('');
-  const after = trail.filter((e) => e.kind !== 'tool'), mailed = after.some((e) => e.kind === 'email');
+  const after = trail.filter((e) => e.kind !== 'tool'), mailed = after.some((e) => e.kind === 'email' && e.ok && /"result":true/.test(e.data || ''));
   const s = c.answered_at && c.ended_at ? Math.max(0, Math.round((Date.parse(c.ended_at) - Date.parse(c.answered_at)) / 1000)) : 0;
   return `<details class="item"${open ? ' open' : ''}><summary><span class="row"><span class="t">${esc(short(c.started_at, biz.tz))}</span>${s ? `<span class="small muted">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min</span>` : ''}<span class="small muted">${tools.length} action${tools.length === 1 ? '' : 's'}</span></span>${c.outcome ? status(c.outcome) : pill('No result')}</summary><div class="in">
 ${c.summary ? `<p dir="auto" style="margin:0;white-space:pre-wrap">${esc(c.summary)}</p>` : ''}${kv(notes)}${c.next_step && !/^nothing\.?$/i.test(c.next_step) ? `<p style="margin:14px 0 0"><span class="micro">Next</span><br><span dir="auto">${esc(c.next_step)}</span></p>` : ''}
-${c.outcome ? `<div class="sech" style="margin-top:22px">What was done with it</div>${after.map((e) => fxHtml({ ...e, when: clock(e.at) })).join('')}${mailed ? '' : `<div class="fx"><div class="row"><span class="pill warm">Not emailed</span><span class="fxt">There was no address to send the result to.${biz.results_to ? ` The next one goes to ${esc(biz.results_to)}.` : ` <a href="/b/${biz.id}/setup?step=2">Add one</a>`}</span></div></div>`}` : ''}
+${c.outcome ? `<div class="sech" style="margin-top:22px">What was done with it</div>${after.map((e) => fxHtml({ ...e, when: clock(e.at) })).join('')}${mailed ? '' : `<div class="fx"><div class="row"><span class="pill warm">Not emailed</span><span class="fxt">${biz.results_to ? '' : `There was no address to send the result to. <a href="/b/${biz.id}/setup?step=2">Add one</a>`}</span>${biz.results_to ? `<form method="post" action="/b/${biz.id}/e/${errand.id}/after" style="margin:0"><input type="hidden" name="call" value="${esc(c.id)}"><button class="ghost" name="do" value="email">Email it to ${esc(biz.results_to)}</button></form>` : ''}</div></div>`}` : ''}
 <div class="callcols"><div><div class="sech">Transcript</div>${words.length ? `<div class="words">${words.map((t) => `<div class="${t.role === 'line' ? 'them' : 'us'}"><span class="micro">${esc(t.role === 'line' ? errand.org : biz.rep_name)} · ${clock(t.at)}</span><div class="msg ${t.role === 'line' ? 'envoy' : 'line'}" dir="auto">${esc(t.text)}</div></div>`).join('')}</div>` : '<div class="none">Nothing was said on this call.</div>'}</div>
 <div><div class="sech">Log and actions</div>${log}</div></div></div></details>`;
 }
 
 // a moment as a date and time field wants it, on the office's clock
 const local = (iso, tz) => { if (!iso) return ''; const p = parts(new Date(iso), tz); return `${p.date}T${p.time}`; };
-// one suggestion, with the point where a person confirms it. What it says can be changed before the yes
-const suggestion = (n, biz) => { const act = `/b/${biz.id}/next/${n.id}`, no = `<button class="ghost" formaction="${act}/no" formnovalidate>Dismiss</button>`;
-  return `<div class="card next"><div class="row spread"><span class="t" dir="auto">${esc(n.title)}</span>${pill(n.kind === 'task' ? 'For you to do' : 'A call', n.kind === 'task' ? 'warm' : '')}</div>
-<p class="small muted" style="margin:6px 0 0" dir="auto">${esc(n.why)}${n.from_title ? ` <span>From <a href="/b/${biz.id}/e/${esc(n.errand_id)}">${esc(n.from_title)}</a>.</span>` : ''}</p>
-<form method="post" action="${act}/yes" style="margin:0">${n.kind === 'task' ? `<div class="row" style="margin-top:14px"><button>Done</button>${no}</div>` : `<label>What to ask</label><textarea name="goal" rows="2" required maxlength="1500" dir="auto" style="min-height:0">${esc(n.goal)}</textarea>
+// One suggested errand. Closed: its title, when, why, and Approve. Open: where it comes from, and everything about it to change first.
+// act: where its answer goes (the office's page, or the address of the email).
+export function suggestion(n, biz, { act = `/b/${biz.id}/next/${n.id}`, open = false } = {}) {
+  const f = `n-${esc(n.id)}`, task = n.kind === 'task', when = n.at ? short(n.at, biz.tz) : task ? '' : 'When you press Call', quote = (n.call_said || '').slice(0, 260);
+  return `<details class="item next"${open ? ' open' : ''}><summary><span class="nx"><span class="t" dir="auto">${esc(n.title)}</span><span class="small muted" dir="auto">${esc([task ? 'For you to do' : n.org ? `Call ${n.org}` : 'A call', when].filter(Boolean).join(' · '))}${n.why ? ` · ${esc(n.why)}` : ''}</span></span>
+<span class="row nb"><button form="${f}">${task ? 'Done' : 'Approve'}</button><button form="${f}" class="ghost" formaction="${act}/no" formnovalidate>Dismiss</button></span></summary><div class="in">
+${n.from_title || n.call_summary || quote ? `<div class="ctx"><p class="micro" style="margin:0 0 6px">Where it comes from</p>${n.from_title ? `<p style="margin:0"><a href="/b/${biz.id}/e/${esc(n.errand_id)}">${esc(n.from_title)}</a>${n.call_started ? `, the call of ${esc(short(n.call_started, biz.tz))}` : ''}</p>` : ''}${n.call_summary ? `<p style="margin:6px 0 0" dir="auto">${esc(n.call_summary)}</p>` : ''}${quote ? `<p class="muted" style="margin:6px 0 0" dir="auto">"${esc(quote)}${n.call_said.length > 260 ? '…' : ''}"</p>` : ''}</div>` : ''}
+<form method="post" action="${act}/yes" id="${f}" style="margin:0">${task ? '' : `<label>What to ask</label><textarea name="goal" rows="2" required maxlength="1500" dir="auto" style="min-height:0">${esc(n.goal)}</textarea>
+<label>Context <span class="muted">what Envoy knows and may say on this call. What came of the last call goes along by itself</span></label><textarea name="details" rows="5" maxlength="6000" dir="auto" style="min-height:0">${esc(n.details)}</textarea>
 <div class="two"><div><label>Their number</label><input type="tel" name="number" value="${esc(n.number)}" maxlength="40" placeholder="+1 800 555 0199"></div><div><label>When <span class="muted">empty: when you press Call</span></label><input type="datetime-local" name="at" value="${local(n.at, biz.tz)}"></div></div>
-<div class="row" style="margin-top:14px"><button>Yes, call ${esc(n.org || 'them')}</button>${no}<span class="small muted">Nobody is called without your yes.</span></div>`}</form></div>`; };
+<div class="row" style="margin-top:14px"><button>Approve with these</button></div>`}</form></div></details>`;
+}
+// the section on the office's page: the switch, and what waits
+const MODES = [['ask', 'Ask me first'], ['auto', 'Do them by itself']];
+const suggested = (biz, next) => `<div class="row spread" id="suggested" style="margin:32px 0 10px;scroll-margin-top:76px"><span class="sech" style="margin:0">Suggested errands</span><form method="post" action="/b/${biz.id}/next/mode" class="seg" aria-label="What happens with a suggested errand">${MODES.map(([k, l]) => `<button name="mode" value="${k}"${(biz.next_mode || 'ask') === k ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}${k === 'auto' && biz.next_mode !== 'auto' && next.some((n) => n.kind === 'call') ? ` onclick="return confirm('Envoy makes suggested calls by itself from now on. That is also a yes to the ${next.filter((n) => n.kind === 'call').length} waiting here.')"` : ''}>${l}</button>`).join('')}</form></div>
+<p class="small muted" style="margin:0 0 10px">${biz.next_mode === 'auto' ? `When a call leaves something open, ${esc(biz.rep_name)} plans the next one by itself and tells you in the result's email. Between 9:00 and 21:00, two in a row at the most, then it asks.` : `When a call leaves something open, ${esc(biz.rep_name)} suggests the next step here and in the result's email. Nobody is called without your yes.`}</p>
+${next.length ? next.map((n) => suggestion(n, biz)).join('') : '<div class="none">Nothing waits.</div>'}`;
 
 export function overviewPage({ user, biz, errands, asks, msg, bad, line, next = [] }) {
   const wait = errands.filter((e) => e.status === 'needs_you');
@@ -83,7 +93,7 @@ export function overviewPage({ user, biz, errands, asks, msg, bad, line, next = 
 ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 ${biz.step <= 3 ? `<div class="note warm">Setup is not finished. <a href="/b/${biz.id}/setup?step=${biz.step}">Continue where you stopped</a></div>` : ''}
 <div class="stats"><div class="stat"><span class="micro">Errands</span><b>${errands.length}</b></div><div class="stat"><span class="micro">Waiting for you</span><b>${wait.length + asks.length + next.length}</b></div><div class="stat"><span class="micro">Complete</span><b>${errands.filter((e) => e.status === 'done').length}</b></div></div>
-${next.length ? `<div class="sech" id="suggested">Suggested next. Your yes makes it happen</div>${next.map((n) => suggestion(n, biz)).join('')}` : ''}
+${biz.step > 3 ? suggested(biz, next) : ''}
 ${asks.length || wait.length ? `<div class="sech">Waiting for you</div>
 ${asks.map((a) => `<div class="ask"><span class="micro">${esc(a.title || a.org)} · they asked for something that is not in the errand</span><b style="display:block;margin-top:4px">${esc(a.question)}</b><form method="post" action="/b/${biz.id}/e/${a.errand_id}/answer"><input type="hidden" name="ask_id" value="${a.id}"><input type="hidden" name="back" value="home"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy has it on the next call."><button>Answer</button></form></div>`).join('')}
 ${wait.map((e) => `<a class="card" style="display:block;text-decoration:none" href="/b/${biz.id}/e/${e.id}"><div class="row spread"><span class="t">${esc(e.title || e.org)}</span>${status(e.status)}</div><p style="margin:8px 0 0">${esc(e.next_step || e.summary)}</p></a>`).join('')}` : ''}
@@ -102,7 +112,7 @@ ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 }
 
 // One errand: its status, the Call button, what waits for an answer, its past calls (the newest is open), and the errand itself.
-export function errandPage({ user, biz, errand, calls, turns, trail, notes, asks, msg, bad, line, live }) {
+export function errandPage({ user, biz, errand, next = [], calls, turns, trail, notes, asks, msg, bad, line, live }) {
   const by = Map.groupBy(turns, (t) => t.call_id), fx = Map.groupBy(trail, (e) => e.call_id), nby = Map.groupBy(notes, (n) => n.call_id), home = `/b/${biz.id}/e/${errand.id}`;
   const shown = live ? 'calling' : errand.status === 'calling' ? 'ready' : errand.status;
   const past = calls.filter((c) => !live || c.id !== live.id), open = asks.filter((a) => !a.answer);
@@ -117,6 +127,7 @@ ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 ${live ? `<div class="sech">The call, as it happens</div><div class="card" id="live" data-biz="${esc(biz.id)}" data-errand="${esc(errand.id)}" data-call="${esc(live.id)}"><div class="row spread"><span class="micro">${esc(biz.rep_name)} is on the phone with ${org}</span><span class="pill warm" id="livestate">Dialing</span></div><div class="chat" id="livechat" aria-live="polite"></div>
 <div class="ask" id="liveask" style="display:none"><span class="micro">They asked for something that is not in the errand</span><b style="display:block;margin-top:4px"></b><form><input type="hidden" name="ask_id"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy waits about a minute."><button>Answer</button></form></div></div>` : `<div class="row" style="margin:18px 0 0">${call}</div>${later}`}
 ${!live && open.length ? `<div class="sech">They asked, the errand did not say</div>${open.map((a) => `<div class="ask"><b>${esc(a.question)}</b><form method="post" action="${home}/answer"><input type="hidden" name="ask_id" value="${a.id}"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy has it on the next call."><button>Answer</button></form></div>`).join('')}` : ''}
+${next.length ? `<div class="sech">Suggested errands</div>${next.map((n) => suggestion(n, biz)).join('')}` : ''}
 <div class="sech">Past calls</div>
 ${past.length ? past.map((c, i) => pastCall(c, { biz, errand, turns: by.get(c.id) || [], trail: fx.get(c.id) || [], notes: nby.get(c.id) || [], open: !live && i === 0 })).join('') : `<div class="none">${live ? 'This is the first one.' : 'Not called yet.'}</div>`}
 <div class="sech">The errand</div>
@@ -130,6 +141,9 @@ export function listPage({ user, list }) {
 ${list.map((b) => `<a class="card" style="display:block;text-decoration:none" href="/b/${b.id}${b.step <= 3 ? `/setup?step=${b.step}` : ''}"><div class="row spread"><span><span class="t">${esc(b.name || 'New office')}</span> <span class="small muted">${esc(b.owner_email || '')}</span></span><span class="row">${b.step <= 3 ? pill(`Setup ${b.step} of 3`, 'warm') : pill(`${b.errands} errands`)}${b.waiting ? pill(`${b.waiting} need you`, 'hot') : ''}</span></div></a>`).join('')}`;
   return shell({ title: 'Offices', user, body });
 }
+
+// /next/<token>: the button of a result's email. One suggestion, open, with its yes and no
+export const answerPage = (biz, n, { msg } = {}) => shell({ title: n.title, user: null, narrow: true, body: `<h1>Suggested errand</h1><p class="lead">${esc(biz.rep_name)} suggests this after a call for ${esc(biz.name)}. ${n.kind === 'task' ? 'It is for you to do.' : 'Nobody is called without your yes.'}</p>${msg ? `<div class="note bad">${esc(msg)}</div>` : ''}${suggestion(n, biz, { act: `/next/${n.token}`, open: true })}` });
 
 // a small page with one message: check your email, link expired, address confirmed
 export const notePage = ({ title, text, link, user = null }) => shell({ title, user, narrow: true, body: `<h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${link ? `<a class="btn" href="${esc(link.url)}">${esc(link.label)}</a>` : ''}` });

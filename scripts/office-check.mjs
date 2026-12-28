@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { OFFICE_RUN as T, connectCalendar } from '../src/lib/office.js';
 import { runTool, resultsTo } from '../src/lib/agent.js';
-import { openFollowUps, sayYes } from '../src/lib/followups.js';
+import { openFollowUps, sayYes, goAlone, decentTime, OWN } from '../src/lib/followups.js';
 import { openaiKey, setOpenaiKey, keyState } from '../src/lib/keys.js';
 import { toUtc, addDays, dowOf, parts } from '../src/lib/time.js';
 
@@ -86,6 +86,8 @@ assert.equal((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, number: 
 assert.ok((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, number: '+1 518 555 0177' })).suggested); assert.equal((await runTool(env, ctx(), 'suggest_follow_up', idea)).already, true);
 const [n] = await openFollowUps(env, 'b1'); assert.equal(n.number, '+1 518 555 0177'); assert.equal(n.at, toUtc(`${day}T19:00`, tz).toISOString()); assert.equal(sql.prepare("SELECT COUNT(*) n FROM errands WHERE call_at != ''").get().n, 0);
 await runTool(env, dry, 'suggest_follow_up', idea); assert.equal((await openFollowUps(env, 'b1')).length, 1); // a rehearsal's idea stays there
+assert.equal(n.source, OWN); assert.equal(await goAlone(env, ctx().biz, { ...n, source: 'API' }), null); // auto is for what Envoy heard itself
+assert.equal(parts(new Date(decentTime(toUtc(`${day}T23:30`, tz).toISOString(), tz)), tz).time, '10:00'); assert.equal(parts(new Date(decentTime(n.at, tz)), tz).time, '19:00');
 const made = await sayYes(env, ctx().biz, n, { goal: n.goal, number: '+15185550177', at: n.at }), e = row('errands', made); assert.equal(e.call_at, n.at); assert.match(e.details, /Account 7740[\s\S]*follow up[\s\S]*They will know tomorrow/);
 assert.equal(await sayYes(env, ctx().biz, n, { goal: 'x', number: '1', at: '' }), ''); assert.equal((await openFollowUps(env, 'b1')).length, 0); // pressed twice, one errand
 // the OpenAI key: the installer's until the operator puts in another, kept encrypted, and the page gets its last four characters

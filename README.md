@@ -150,12 +150,17 @@ There is no login and no key: busy times are read from the calendar's iCal addre
 calendar invite to you (Google, Outlook and Apple all understand it). Your address is the sender when it is on the domain your install
 sends for; otherwise the email comes from your Envoy's address and the answers go to you. It never reads your inbox.
 
-### What is next, with your yes
+### Suggested errands
 
 When a call leaves something open ("I will know tomorrow evening"), Envoy suggests one next step: another call, or something for you to
-do. It waits on the Errands page with what to ask, the number and the time, all of which you can change. **Yes** makes an errand of it
-and Envoy calls by itself at that time; **Dismiss** drops it. Nobody is called without your yes. Any errand can be set for a later time
-the same way. If the phone is away it tries for half an hour, then emails you that the call was not made.
+do. You choose what happens with it, on the Errands page:
+
+- **Ask me first**: it waits as a closed card you can approve as it is, or open to see where it comes from and change what to ask, the
+  context, the number and the time. The email with the result carries it too, with a button to answer it. Nobody is called without a yes.
+- **Do them by itself**: Envoy plans the call and says so in the result's email. Only between 9:00 and 21:00, two in a row at the most for
+  one thing, then it asks. What a program suggested always asks.
+
+An approved call is made by itself at its time. Any errand can be set for a later time the same way. If the phone is away it tries for half an hour, then emails you that the call was not made.
 
 A program can suggest too, and only a person can say yes:
 

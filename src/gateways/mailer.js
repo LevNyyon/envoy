@@ -13,7 +13,7 @@ export const maySendAs = (env, address) => Boolean(env.MAIL_DOMAIN && String(add
 export default {
   slug: 'mailer',
   service: 'Cloudflare Email Sending',
-  async call(env, { to, subject, label, heading, paras = [], button, fine, replyTo, calendar, as, copy, letter } = {}) {
+  async call(env, { to, subject, label, heading, paras = [], button, also, fine, replyTo, calendar, as, copy, letter } = {}) {
     if (!env.EMAIL) return { error: 'no send_email binding' };
     const card = `<div style="background:#FAFAF9;padding:32px 16px"><div style="max-width:520px;margin:0 auto">
 <div style="font:600 14px/1.1 ${FONT};letter-spacing:.02em;color:#0A0A0A;margin:0 4px 16px">Envoy</div>
@@ -21,10 +21,10 @@ export default {
 ${label ? `<div style="font:500 10px/1 ${FONT};letter-spacing:.14em;text-transform:uppercase;color:#78716C;margin:0 0 14px">${esc(label)}</div>` : ''}
 <h1 style="margin:0 0 16px;font:600 21px/1.3 ${FONT};color:#0A0A0A">${esc(heading)}</h1>
 ${paras.map((t) => `<p style="margin:0 0 16px;font:15px/1.6 ${FONT};color:#3F3F46">${esc(t).replace(/\n/g, '<br>')}</p>`).join('')}
-${button ? `<a href="${esc(button.url)}" style="display:inline-block;background:#0A0A0A;border-radius:8px;padding:13px 24px;font:600 14px/1 ${FONT};color:#FFFFFF;text-decoration:none">${esc(button.label)}</a>` : ''}
+${button ? `<a href="${esc(button.url)}" style="display:inline-block;background:#0A0A0A;border-radius:8px;padding:13px 24px;font:600 14px/1 ${FONT};color:#FFFFFF;text-decoration:none">${esc(button.label)}</a>` : ''}${also ? `<p style="margin:16px 0 0;font:14px/1.6 ${FONT}"><a href="${esc(also.url)}" style="color:#78716C">${esc(also.label)}</a></p>` : ''}
 </div>${fine ? `<div style="padding:18px 4px 0;font:12px/1.7 ${FONT};color:#78716C">${esc(fine)}</div>` : ''}</div></div>`;
     const html = letter ? paras.map((t) => `<p style="margin:0 0 14px;font:15px/1.6 ${FONT}">${esc(t).replace(/\n/g, '<br>')}</p>`).join('') : card;
-    const text = letter ? paras.join('\n\n') : [heading, '', ...paras.flatMap((t) => [t, '']), ...(button ? [`${button.label}: ${button.url}`, ''] : []), ...(fine ? [fine] : [])].join('\n');
+    const text = letter ? paras.join('\n\n') : [heading, '', ...paras.flatMap((t) => [t, '']), ...(button ? [`${button.label}: ${button.url}`, ''] : []), ...(also ? [`${also.label}: ${also.url}`, ''] : []), ...(fine ? [fine] : [])].join('\n');
     try {
       const sender = as && maySendAs(env, as.email) ? as : { email: from(env), name: as ? as.name : 'Envoy' }, reply = replyTo || (as ? as.email : '');
       const send = (type) => env.EMAIL.send({ from: sender, to, subject, html, text, ...(copy ? { bcc: copy } : {}), ...(reply ? { replyTo: reply } : {}),

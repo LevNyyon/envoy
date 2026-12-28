@@ -43,7 +43,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   times, a calendar invite to add, move and cancel (`ics.js`). Invites come from Envoy's own address: a calendar ignores an invite from
   its owner. `npm run check` proves its rules. The doors for a program: `actionsApi` and `/api/b/<id>/office` in `src/index.js`.
 - `src/lib/followups.js` is what is next: a call (`suggest_follow_up`) or a program (`/api/b/<id>/next`) suggests, a person says yes in the
-  app, never a key. A yes makes an errand with `call_at`; `dueCalls` in `src/index.js` runs every minute (the cron) and makes it.
+  app or from the result's email (`/next/<token>`), never a key; in auto mode (`next_mode`) Envoy's own suggestions go by themselves (`goAlone`). A yes makes an errand with `call_at`; `dueCalls` in `src/index.js` runs every minute (the cron) and makes it.
 - `src/lib/keys.js` is the OpenAI key: the operator's from Settings, otherwise the installer's. The gateway asks it on every call.
 - `src/gateways/` one outside service each, no reasoning: `openai.js` (`dial` places a call), `mailer.js`.
 - `wrangler.json` is the template. `deploy.json` is this install, written by `scripts/setup.mjs`, never in git. `.key` holds the install

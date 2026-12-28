@@ -6,7 +6,7 @@
 // Only a phone call changes an errand. A typed or spoken rehearsal (you play the other side) keeps its notes with that rehearsal.
 import openai from '../gateways/openai.js';
 import { parts, sayWhen, DOWS } from './time.js';
-import { keepFollowUp } from './followups.js';
+import { keepFollowUp, goAlone, OWN } from './followups.js';
 import { one, all, run, now, logTurn, getAnswers } from './store.js';
 import { record, amend, email, fire, runAction, actionTools } from './connect.js';
 import { calTools, mailTools, OFFICE_RUN, OFFICE_NAMES, officeWords, eventsOf, when } from './office.js';
@@ -216,6 +216,22 @@ const plain = (s, max) => String(s || '').replace(/(?<=\d|[ap]\.?m\.?)\s*\u2013\
 const notesOf = (env, callId) => all(env, 'SELECT item, value FROM notes WHERE call_id = ? ORDER BY id', callId);
 const LABEL = { done: 'Done', partial: 'Partly done', needs_you: 'Needs you', voicemail: 'Left a voicemail', failed: 'Did not work' };
 
+// The email with what a call brought back, and what is next beside it: a suggestion with its yes and no, or the call Envoy planned by
+// itself when the office chose that. Sent when a call ends, and again when somebody asks for it on the errand's page.
+export async function mailResult(env, ctx, { outcome, summary, next_step }) {
+  const { biz, errand, call } = ctx, notes = await notesOf(env, call.id), when = (at) => (at ? `, ${sayWhen(new Date(at), biz.tz)}` : '');
+  const open = { label: 'Open the errand', url: `${env.BASE_URL}/b/${biz.id}/e/${errand.id}` }, next = await one(env, "SELECT * FROM followups WHERE call_id = ? AND status = 'open'", call.id);
+  if (next && !next.token) { next.token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''); await run(env, 'UPDATE followups SET token = ? WHERE id = ?', next.token, next.id); } // from before the emails had a link
+  const plan = next && !ctx.dry && biz.next_mode === 'auto' ? await goAlone(env, biz, next) : null;
+  const said = !next ? [] : plan ? [`Next, by itself: ${next.title}${when(plan.at)}. It asks: ${next.goal} To stop it, open it and press "Do not call".`]
+    : [`Suggested errand: ${next.title}${when(next.at)}.${next.why ? ` ${next.why}` : ''}${next.kind === 'call' ? ` It would ask: ${next.goal}` : ''}`, next.kind === 'call' ? 'Nobody is called until you say yes.' : 'This one is for you to do.'];
+  const mail = ownerMail(env, biz, { subject: `${LABEL[outcome] || 'Result'}: ${errand.title || errand.org}`, label: LABEL[outcome] || 'Result', heading: errand.title || `The call to ${errand.org}`, result: true,
+    paras: [summary, ...(notes.length ? [notes.map((n) => `${n.item}: ${n.value}`).join('\n')] : []), ...(next_step && !/^nothing\.?$/i.test(next_step) && !next ? [`Next: ${next_step}`] : []), ...said],
+    button: plan ? { label: 'See the planned call', url: `${env.BASE_URL}/b/${biz.id}/e/${plan.errand}` } : next ? { label: next.kind === 'call' ? 'Yes, change it, or no' : 'Answer it', url: `${env.BASE_URL}/next/${next.token}` } : open, ...(next ? { also: open } : {}) });
+  await tell(env, ctx, mail);
+  return mail;
+}
+
 // A call is over and has its result. On the phone the errand takes it; a rehearsal keeps it to itself. Either way it goes on the
 // trail, to the office by email and to the workflows (a rehearsal shows what would go out, and sends nothing). Also used when a
 // phone call ends without finish (nobody picked up, the line dropped, the time ran out).
@@ -225,11 +241,7 @@ export async function closeErrand(env, ctx, { outcome, summary, next_step }) {
   if (!ctx.dry) await run(env, 'UPDATE errands SET status = ?, summary = ?, next_step = ?, updated_at = ? WHERE id = ?', outcome, summary, next_step, now(), errand.id);
   const notes = await notesOf(env, call.id), brought = notes.map((n) => `${n.item}: ${n.value}`).join('\n');
   await record(env, ctx, { kind: 'record', title: 'Result written on the errand', data: { outcome, summary, next_step, brought_back: brought } });
-  const next = await one(env, "SELECT title, at FROM followups WHERE call_id = ? AND status = 'open'", call.id);
-  const mail = ownerMail(env, biz, { subject: `${LABEL[outcome]}: ${errand.title || errand.org}`, label: LABEL[outcome], heading: errand.title || `The call to ${errand.org}`,
-    paras: [summary, ...(notes.length ? [brought] : []), ...(next_step && !/^nothing\.?$/i.test(next_step) ? [`Next: ${next_step}`] : []), ...(next ? [`Suggested: ${next.title}${next.at ? `, ${sayWhen(new Date(next.at), biz.tz)}` : ''}. Nothing happens until you say yes.`] : [])],
-    button: next ? { label: 'Look at the suggestion', url: `${env.BASE_URL}/b/${biz.id}#suggested` } : { label: 'Open the errand', url: `${env.BASE_URL}/b/${biz.id}/e/${errand.id}` } });
-  await tell(env, ctx, mail);
+  const mail = await mailResult(env, ctx, { outcome, summary, next_step });
   const turns = await all(env, "SELECT role, text FROM turns WHERE call_id = ? AND role != 'tool' ORDER BY id", call.id);
   await fire(env, ctx, 'call_finished', { errand: errand.title || errand.org, org: errand.org, number: errand.number, outcome, summary, next_step, notes: brought,
     transcript: turns.map((t) => `${t.role === 'line' ? errand.org : biz.rep_name}: ${t.text}`).join('\n').slice(0, 6000) }, mail);
@@ -322,7 +334,7 @@ const RUN = {
       number = String(a.number);
     }
     if (await one(env, 'SELECT id FROM followups WHERE call_id = ?', call.id)) return { suggested: true, already: true }; // one a call
-    await keepFollowUp(env, biz, { kind, title, why, org: number && number !== errand.number ? '' : errand.org, number, goal: ask, errand, call_id: call.id, at, practice: ctx.dry, source: biz.rep_name });
+    await keepFollowUp(env, biz, { kind, title, why, org: number && number !== errand.number ? '' : errand.org, number, goal: ask, errand, call_id: call.id, at, practice: ctx.dry, source: OWN });
     return { suggested: true, title, ...(at ? { when: sayWhen(new Date(at), biz.tz) } : {}), say: 'It waits for a yes from the office. Do not promise it to the other side. Now finish.' };
   },
 
@@ -369,7 +381,7 @@ export async function turn(env, ctx, text) {
     await logTurn(env, ctx.call.id, 'envoy', reply);
     return { reply, tools: used, over };
   };
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) { // notes, the calendar, what is next, hanging up: one turn can take several rounds
     const r = await openai.call(env, { op: 'respond', model: env.BRAIN_MODEL, instructions: brain, input, tools, previous_response_id: prev, timeout_ms: 40000 });
     if (r.error) return { error: r.error };
     if (!r.text.trim() && !r.output.some((o) => o.type === 'function_call') && !said.length && !again) { again = true; continue; } // now and then an answer comes back with nothing in it: the same line once more

@@ -13,15 +13,15 @@ import openai from './gateways/openai.js';
 import mailer, { maySendAs } from './gateways/mailer.js';
 import { who, keyLogin, sendLink, redeem, cleanEmail, sendNotifyLink, confirmNotify } from './lib/auth.js';
 import { one, all, run, now, uid, getBiz, getErrand, getAnswers, logTurn, openCall, callsToday } from './lib/store.js';
-import { turn, runTool, hungUp, voiceSession, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
+import { turn, runTool, hungUp, mailResult, voiceSession, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
 import { connectCalendar, calendarProof, eventsOf } from './lib/office.js';
 import { getActions, parseSpec, seal, runAction, trail, specOf } from './lib/connect.js';
 import { validTz, toUtc, sayWhen } from './lib/time.js';
-import { keepFollowUp, openFollowUps, followUp, sayYes, sayNo } from './lib/followups.js';
+import { keepFollowUp, openFollowUps, followUp, byToken, sayYes, sayNo, goAlone, dialable, OWN } from './lib/followups.js';
 import { openaiKey, setOpenaiKey, keyState } from './lib/keys.js';
 import { landingPage } from './lib/landing.js';
 import { setupPage, lineState } from './pages/setup.js';
-import { overviewPage, errandPage, newErrandPage, listPage, notePage, startPage, signinPage } from './pages/app.js';
+import { overviewPage, errandPage, newErrandPage, listPage, notePage, answerPage, startPage, signinPage } from './pages/app.js';
 import { actionsPage } from './pages/actions.js';
 import { phonePage, linkPage } from './pages/phone.js';
 import { go } from './lib/ui.js';
@@ -34,13 +34,6 @@ const page = (body, status = 200) => new Response(body, { status, headers: { 'co
 const CAP = { text: 100, web: 30, turns: 60, phone: 20, errands: 500 };
 const t = (f, name, max) => String(f.get(name) || '').trim().slice(0, max);
 
-// a number as somebody typed it -> +15185550142, or '' when it is not a number Envoy may dial
-export function dialable(s) {
-  const d = String(s || '').replace(/\D/g, ''); const n = d ? `+${d.length === 10 ? `1${d}` : d}` : '';
-  if (!/^\+[1-9]\d{7,14}$/.test(n)) return '';        // too short for a real line: this also keeps every emergency and short code out
-  if (/^\+1(900|976)/.test(n)) return '';             // pay per call lines
-  return n;
-}
 // the SIP trunk of this install: four values the installer asks for (npm run setup -- --phone)
 const trunk = (env) => (env.SIP_TRUNK_URL && env.SIP_USERNAME && env.SIP_PASSWORD && env.SIP_CALLER
   ? { provider_url: env.SIP_TRUNK_URL, auth: { type: 'digest', username: env.SIP_USERNAME, password: env.SIP_PASSWORD }, caller_number: env.SIP_CALLER } : null);
@@ -201,6 +194,27 @@ async function startCall(env, biz, errand, operator) {
 async function placeCall(env, user, biz, errand) {
   const home = `/b/${biz.id}/e/${errand.id}`, r = await startCall(env, biz, errand, user.operator);
   return go(r.ok ? home : `${home}?bad=1&msg=${encodeURIComponent(r.error)}`);
+}
+
+// a suggestion gets its answer. f: what the card's fields hold. -> { said, errand? } or { error }
+async function answerNext(env, biz, n, yes, f) {
+  if (!yes) { await sayNo(env, n); return { said: 'Dismissed.' }; }
+  if (n.kind === 'task') { await sayYes(env, biz, n, {}); return { said: 'Done, off the list.' }; }
+  const at = pickedTime(t(f, 'at', 20), biz.tz), goal = t(f, 'goal', 1500), number = dialable(f.get('number'));
+  if (at === null) return { error: 'Choose a time that is still ahead, or leave it empty.' }; if (!goal) return { error: 'Say what to ask on that call.' };
+  if (t(f, 'number', 40) && !number) return { error: 'That is not a number Envoy can dial.' }; if (at && !number) return { error: 'Add the number to call.' };
+  const errand = await sayYes(env, biz, n, { goal, number, at, details: t(f, 'details', 6000) });
+  return { errand, said: at ? `Envoy calls ${n.org || n.title} ${sayWhen(new Date(at), biz.tz)}, by itself.` : 'It is under Errands. Press Call when you want it made.' };
+}
+
+// What a finished call still has to do, done now: its result by email, something on the calendar. The same tools a call uses, for real,
+// and it stands in that call's log. -> what each one answered
+async function afterCall(env, biz, errand, callId, { email, calendar }) {
+  const call = await one(env, "SELECT * FROM calls WHERE errand_id = ? AND channel = 'phone' AND outcome != '' AND (? = '' OR id = ?) ORDER BY started_at DESC LIMIT 1", errand.id, callId, callId); if (!call) return { error: 'There is no finished call to do that for.' };
+  const ctx = { biz, errand, call, channel: 'phone', now: new Date(), dry: false, actions: [] }, out = { call: call.id };
+  if (calendar) out.calendar = await runTool(env, ctx, 'add_to_calendar', calendar);
+  if (email) { const to = resultsTo(env, biz); if (!to) return { ...out, error: 'There is no address for results. Settings, Email.' }; await mailResult(env, ctx, call); const last = await one(env, "SELECT ok, result FROM effects WHERE call_id = ? AND kind = 'email' ORDER BY id DESC LIMIT 1", call.id); out.email = last && last.ok ? { sent: true, to } : { sent: false, to, reason: last ? last.result : '' }; }
+  return out;
 }
 
 // Every minute: the calls a person set for a time that has come. The phone is away: it tries again for half an hour, then it says so.
@@ -383,6 +397,14 @@ async function handle(req, env) {
     return page(notePage(ok ? { title: 'Confirmed', text: `What the calls bring back now comes to ${ok.email}.` } : { title: 'That link is used up', text: 'Ask for a new one under Settings, Email.' }), ok ? 200 : 400);
   }
 
+  const tok = /^\/next\/([a-f0-9]{64})(\/(yes|no))?$/.exec(p);
+  if (tok) { // the button of a result's email: whoever reads that mailbox answers that one suggestion, and nothing else opens
+    const n = await byToken(env, tok[1]), note = (title, text, c = 200) => page(notePage({ title, text }), c); if (!n) return note('That link is over', 'Open Envoy to see what waits.', 404);
+    const biz = await getBiz(env, n.business_id); if (!biz) return note('That link is over', 'Open Envoy to see what waits.', 404);
+    if (n.status !== 'open') return note({ yes: 'You said yes already', no: 'It was dismissed', done: 'It is done' }[n.status] || 'Answered already', 'There is nothing more to do here.');
+    if (m !== 'POST' || !tok[3]) return page(answerPage(biz, n)); // opening it changes nothing: mail programs open links by themselves
+    const r = await answerNext(env, biz, n, tok[3] === 'yes', await req.formData().catch(() => new FormData())); return r.error ? page(answerPage(biz, n, { msg: r.error }), 400) : note(tok[3] === 'yes' ? 'Yes' : 'Dismissed', r.said);
+  }
   if (!user) return p.startsWith('/api/') ? json({ error: 'sign in first' }, 401) : go('/signin');
   user.trunk = Boolean(trunk(env)); // for the header of every page: is there a line besides an office's own phone
 
@@ -464,7 +486,11 @@ async function handle(req, env) {
     const when = s('at', 40) ? Date.parse(s('at', 40)) : 0; if (Number.isNaN(when) || (when && (when < Date.now() || !/(Z|[+-]\d{2}:?\d{2})$/.test(s('at', 40))))) return json({ error: 'at: a time that is ahead, with its zone, like 2027-01-05T17:00:00Z.' }, 400);
     const same = await one(env, "SELECT id FROM followups WHERE business_id = ? AND status = 'open' AND title = ? AND errand_id = ?", biz.id, s('title', 140), from ? from.id : ''); if (same) return json({ ok: true, id: same.id, already: true });
     if ((await openFollowUps(env, biz.id)).length >= 30) return json({ error: 'Thirty suggestions wait already.' }, 409);
-    return json({ ok: true, id: await keepFollowUp(env, biz, { kind, title: s('title', 140), why: s('why', 300), org: s('org', 120) || (from ? from.org : ''), number, goal: s('ask', 1500), errand: from, call_id: from ? ((await one(env, "SELECT id FROM calls WHERE errand_id = ? AND channel = 'phone' ORDER BY started_at DESC LIMIT 1", from.id)) || { id: '' }).id : '', at: when ? new Date(when).toISOString() : '', source: s('source', 60) || 'API' }) });
+    return json({ ok: true, id: await keepFollowUp(env, biz, { kind, title: s('title', 140), why: s('why', 300), org: s('org', 120) || (from ? from.org : ''), number, goal: s('ask', 1500), errand: from, call_id: from ? ((await one(env, "SELECT id FROM calls WHERE errand_id = ? AND channel = 'phone' ORDER BY started_at DESC LIMIT 1", from.id)) || { id: '' }).id : '', at: when ? new Date(when).toISOString() : '', source: !s('source', 60) || s('source', 60) === OWN ? 'API' : s('source', 60) }) });
+  }
+  if (at[1] && errand && rest === '/after' && m === 'POST') { // a finished call's email and calendar step, for a program: { call?, email?: true, calendar?: {...} }
+    const b = await req.json().catch(() => null); if (!b || typeof b !== 'object' || (!b.email && !b.calendar)) return json({ error: 'Say what to do: { "email": true } or { "calendar": { title, date, weekday, start, minutes, note } }.' }, 400);
+    const r = await afterCall(env, biz, errand, String(b.call || ''), { email: b.email === true, calendar: b.calendar && typeof b.calendar === 'object' ? b.calendar : null }); return json(r.error ? r : { ok: true, ...r }, r.error ? 409 : 200);
   }
   // everything a call did, for the panel beside it
   if (at[1] && !errand && rest === '/trail' && m === 'GET') return json({ items: await trail(env, biz.id, String(url.searchParams.get('call') || ''), +url.searchParams.get('after') || 0) });
@@ -474,7 +500,7 @@ async function handle(req, env) {
   if (m === 'GET') {
     if (errand) {
       const calls = await all(env, "SELECT * FROM calls WHERE errand_id = ? AND channel = 'phone' ORDER BY started_at DESC LIMIT 20", errand.id); const ids = calls.map((c) => c.id); const qs = ids.map(() => '?').join(',');
-      return page(errandPage({ user, biz, errand, calls, msg, bad, line: Boolean(trunk(env)) || lineState(biz).code, live: await onCall(env, errand.id),
+      return page(errandPage({ user, biz, errand, next: (await openFollowUps(env, biz.id)).filter((n) => n.errand_id === errand.id), calls, msg, bad, line: Boolean(trunk(env)) || lineState(biz).code, live: await onCall(env, errand.id),
         turns: ids.length ? await all(env, `SELECT id, call_id, role, text, data, at FROM turns WHERE call_id IN (${qs}) ORDER BY id`, ...ids) : [],
         trail: ids.length ? await all(env, `SELECT id, call_id, kind, title, data, result, ok, practice, at FROM effects WHERE call_id IN (${qs}) ORDER BY id`, ...ids) : [],
         notes: ids.length ? await all(env, `SELECT call_id, item, value FROM notes WHERE call_id IN (${qs}) ORDER BY id`, ...ids) : [],
@@ -498,6 +524,7 @@ async function handle(req, env) {
   const f = await req.formData().catch(() => new FormData()); let x;
   if (errand) {
     if (rest === '/call') return placeCall(env, user, biz, errand);
+    if (rest === '/after') { const r = await afterCall(env, biz, errand, t(f, 'call', 60), { email: f.get('do') === 'email' }); return go(`${home}/e/${errand.id}?${r.error || !r.email.sent ? 'bad=1&' : ''}msg=${encodeURIComponent(r.error || (r.email.sent ? `Sent to ${r.email.to}.` : 'The email did not go out.'))}`); }
     if (rest === '/later') { // set the call for a time, or take that back
       if (user.machine) return json({ error: 'A person sets that, on this page.' }, 403);
       const at = f.get('do') === 'off' ? '' : pickedTime(t(f, 'at', 20), biz.tz), back = (msg, bad) => go(`${home}/e/${errand.id}?${bad ? 'bad=1&' : ''}msg=${encodeURIComponent(msg)}`);
@@ -522,14 +549,17 @@ async function handle(req, env) {
     return go(`${home}/e/${errand.id}?${e.typed && !e.number ? 'bad=1&' : ''}msg=${encodeURIComponent(e.typed && !e.number ? 'Saved, but that is not a number Envoy can dial. Write it with the country and area code.' : 'Saved.')}`);
   }
   if ((x = /^\/setup\/([12])$/.exec(rest))) return saveStep(env, user, biz, +x[1], f);
+  if (rest === '/next/mode') { // ask or auto. Turning it to auto is a yes to the calls that wait
+    if (user.machine) return json({ error: 'A person chooses that, in the app.' }, 403); const auto = f.get('mode') === 'auto'; let n = 0;
+    await run(env, 'UPDATE businesses SET next_mode = ? WHERE id = ?', auto ? 'auto' : 'ask', biz.id);
+    if (auto && biz.next_mode !== 'auto') for (const w of await openFollowUps(env, biz.id)) if (await goAlone(env, biz, w, true)) n++;
+    return go(`${home}?msg=${encodeURIComponent(auto ? `From now on ${biz.rep_name} makes suggested calls by itself.${n ? ` ${n} that waited ${n === 1 ? 'is' : 'are'} planned.` : ''}` : 'From now on every suggested errand waits for your yes.')}#suggested`);
+  }
   if ((x = /^\/next\/([a-f0-9]{12})\/(yes|no)$/.exec(rest))) { // a suggestion gets its answer, from a person only
     if (user.machine) return json({ error: 'A person says yes or no to it, in the app.' }, 403);
-    const fu = await followUp(env, biz.id, x[1]), again = (msg) => go(`${home}?bad=1&msg=${encodeURIComponent(msg)}#suggested`); if (!fu) return go(home);
-    if (x[2] === 'no') { await sayNo(env, fu); return go(`${home}?msg=${encodeURIComponent('Dismissed.')}`); }
-    if (fu.kind === 'task') { await sayYes(env, biz, fu, {}); return go(`${home}?msg=${encodeURIComponent('Done, off the list.')}`); }
-    const at = pickedTime(t(f, 'at', 20), biz.tz), goal = t(f, 'goal', 1500), number = dialable(f.get('number'));
-    if (at === null) return again('Choose a time that is still ahead, or leave it empty.'); if (!goal) return again('Say what to ask on that call.'); if (t(f, 'number', 40) && !number) return again('That is not a number Envoy can dial.'); if (at && !number) return again('Add the number to call.');
-    const e = await sayYes(env, biz, fu, { goal, number, at }); return go(e ? `${home}/e/${e}?msg=${encodeURIComponent(at ? `Yes. Envoy calls ${fu.org || fu.title} ${sayWhen(new Date(at), biz.tz)}, by itself.` : 'Yes. Press Call when you want it made.')}` : home);
+    const n = await followUp(env, biz.id, x[1]); if (!n) return go(home);
+    const r = await answerNext(env, biz, n, x[2] === 'yes', f); if (r.error) return go(`${home}?bad=1&msg=${encodeURIComponent(r.error)}#suggested`);
+    return go(`${r.errand ? `${home}/e/${r.errand}` : home}?msg=${encodeURIComponent(r.said)}`);
   }
   if (rest === '/setup/6') { // Settings, OpenAI: another key, or back to the installer's. The operator only
     if (!user.operator || user.machine) return go(`${home}/setup?step=1`); const say = (msg, bad) => go(`${home}/setup?step=6&${bad ? 'bad=1&' : ''}msg=${encodeURIComponent(msg)}`);
