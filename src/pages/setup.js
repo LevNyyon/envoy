@@ -1,5 +1,6 @@
 // Onboarding, three steps, one screen each: the office Envoy calls for, the email its answers go to, the first errand.
-// Afterwards it is called Settings, four screens: the office, the email, the phone line, the voice (pick it and talk to it). Each is one form; index.js saves it and
+// Afterwards it is called Settings, five screens: the office, the email, the phone line, the voice (pick it and talk to it), the calendar and the
+// address its calls may use. Each is one form; index.js saves it and
 // comes back here with the next step (or the same one and a message).
 // Every screen is drawn the way the phone guide at /phone is. Left, one card: where you are, the title, why, the numbered things
 // to do, the checks the page ticks by itself, "You should now see", one main button. Right: a computer or a phone that acts the
@@ -29,7 +30,7 @@ ${qrSvg(`${lineCode.split('/api/b/')[0]}/phone/link#${encodeURIComponent(lineCod
 }
 
 export const STEPS = ['Your office', 'Email', 'First errand'];
-const SETTINGS = ['Your office', 'Email', 'Phone line', 'Voice']; // what Setup becomes once the three steps are done: Settings
+const SETTINGS = ['Your office', 'Email', 'Phone line', 'Voice', 'Calendar and sending']; // what Setup becomes once the three steps are done: Settings
 const KINDS = ['Small business', 'Home services', 'Shop or restaurant', 'Property management', 'Law or accounting office', 'Medical or dental practice', 'Therapy or wellness', 'Pharmacy', 'Household', 'Other'];
 const ZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii'], ['America/Toronto', 'Toronto'], ['Europe/London', 'London'], ['Europe/Berlin', 'Central Europe'], ['Asia/Jerusalem', 'Israel'], ['Australia/Sydney', 'Sydney']];
 const field = (label, name, value, extra = '') => `<label>${label}</label><input type="text" name="${name}" value="${esc(value)}" ${extra}>`;
@@ -96,7 +97,7 @@ ${done ? `<form method="post" action="/b/${id}/delete" style="margin-top:${user.
     const subject = `Test: Envoy reports the calls of ${esc(biz.name || 'your office')} here`;
     return { scene: 'email', left: `<form method="post" action="/b/${id}/setup/2" class="card" data-guide>
 ${head(biz, 2, 'Where do the answers go?', 'When a call is over you get what it brought back by email: the numbers, the names, the next step. A question from the middle of a call comes here too.')}
-${biz.notify_pending ? `<div class="note warm">Waiting for ${esc(biz.notify_pending)} to confirm with the link we sent there. Until then results go to ${esc(biz.notify_email || biz.owner_email || 'nobody')}.</div>` : ''}
+${biz.notify_pending ? `<div class="note warm">Waiting for ${esc(biz.notify_pending)} to confirm with the link we sent there. Until then results go to ${esc(biz.results_to || 'nobody')}.</div>` : ''}
 ${acts([`<label>Type the email address for the results</label><input type="email" name="notify_email" value="${esc(biz.notify_pending || biz.notify_email || (user.operator ? '' : user.email))}" required placeholder="office@yourcompany.com" autofocus>`,
     ...(user.operator ? [`<label>Type who else may sign in to this office <span class="muted">optional. They get a sign in link by email and see only this office</span></label><input type="email" name="owner_email" value="${esc(biz.owner_email)}" placeholder="owner@yourcompany.com">`] : []),
     ...(test ? ['<p>Press <b>Send a test email</b>. Envoy sends one there right away.</p>', '<p>Open that inbox and find the email from <b>Envoy</b>. Then press <b>It arrived, continue</b>.</p>']
@@ -128,6 +129,24 @@ ${user.operator ? `<div class="card" style="margin-top:12px"><p class="micro">Th
 const voicePage = (biz, { errands = [], errand }) => `<div class="card" style="margin-bottom:12px">${head(biz, 4, 'The voice', `Pick the voice ${esc(biz.rep_name)} calls with, and hear it: you play the other side, out loud. Nobody is called and nothing changes on the errand.`)}
 ${errand ? `<form method="get" action="/b/${esc(biz.id)}/setup" style="margin:0"><input type="hidden" name="step" value="4"><label>The errand you play</label><select name="e" onchange="this.form.submit()">${errands.map((e) => `<option value="${esc(e.id)}"${e.id === errand.id ? ' selected' : ''}>${esc(e.title || e.org)}</option>`).join('')}</select></form>` : `<a class="btn" href="/b/${esc(biz.id)}/new">Write an errand first</a>`}</div>${errand ? rehearseWidget(biz, errand) : ''}`;
 
+// Settings, Calendar and sending: the two things of the owner's that a call may use. Two forms, each with its own button.
+function officePage(biz, { user, proof, asOwn }) {
+  const id = esc(biz.id), mine = esc(user.email || biz.results_to || ''), off = (what) => `<form method="post" action="/b/${id}/setup/5" style="display:inline"><input type="hidden" name="what" value="${what}"><input type="hidden" name="do" value="off"><button class="ghost">Turn it off</button></form>`;
+  const rep = esc(biz.rep_name), guessed = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/]+\/public\/basic\.ics$/.test(biz.cal_feed);
+  return { scene: 'calendar', left: `<div class="card">${head(biz, 5, 'Your calendar', `On a call ${rep} sees which times are taken, and adds, moves or cancels what it put there itself. It sees busy or free, never what for.`)}
+<form method="post" action="/b/${id}/setup/5" data-guide><input type="hidden" name="what" value="calendar">
+${acts([`<label>Write the address of your calendar <span class="muted">for Google, the address you sign in with</span></label><input type="email" name="calendar" value="${esc(biz.cal_email || mine)}" required placeholder="you@yourcompany.com">`,
+    `<label>Paste its iCal address <span class="muted">so it sees when you are busy. Leave it empty when a Google calendar shows its busy times to everybody</span></label><input type="text" name="feed" value="${esc(guessed ? '' : biz.cal_feed)}" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"><p class="small muted">Google: Settings, your calendar, Integrate calendar, <b>Secret address in iCal format</b>. Outlook: Settings, Calendar, Shared calendars, Publish, the <b>ICS</b> link.</p>`,
+    `<p>Press <b>${biz.cal_email ? 'Save' : 'Connect'}</b>.</p>`])}
+${see(biz.cal_email ? `<div class="row">${pill('Connected', 'good')}<span class="t">${esc(biz.cal_email)}</span></div>${proof == null ? `It adds to this calendar. It can not see your busy times yet: paste the iCal address above.` : `It sees ${proof} busy time${proof === 1 ? '' : 's'} in the next seven days.`} What it adds arrives as an invite in your email.` : 'Here: <b>Connected</b>, and how many busy times it sees in the next seven days.', Boolean(biz.cal_email))}
+<div class="row"><button data-wait="Reading your calendar">${biz.cal_email ? 'Save' : 'Connect'}</button></div></form>${biz.cal_email ? `<div style="margin-top:10px">${off('calendar')}</div>` : ''}</div>
+<div class="card" style="margin-top:12px"><p class="micro">Settings / Sending email</p><h1>Email from your address</h1><p class="lead">When an errand says so, or somebody on the line asks for it in writing, ${rep} sends an email in your name. You get a copy of every one. It does not read your inbox.</p>
+<form method="post" action="/b/${id}/setup/5"><input type="hidden" name="what" value="mail">
+${acts([`<label>Write the address it sends from</label><input type="email" name="send_as" value="${esc(biz.mail_from || mine)}" required placeholder="you@yourcompany.com">`, `<p>Press <b>${biz.mail_from ? 'Save' : 'Turn it on'}</b>.</p>`])}
+${see(biz.mail_from ? `<div class="row">${pill('On', 'good')}<span class="t">${esc(biz.mail_from)}</span></div>${asOwn ? 'Emails go out from this address.' : 'This install can not send as that address (it is on another domain), so emails go out from the address of your Envoy, in your name, and the answers come to you.'}` : 'Here: <b>On</b>, with the address.', Boolean(biz.mail_from))}
+<div class="row"><button>${biz.mail_from ? 'Save' : 'Turn it on'}</button></div></form>${biz.mail_from ? `<div style="margin-top:10px">${off('mail')}</div>` : ''}</div>` };
+}
+
 function client() {
   // the browser's own time zone, the first time through
   const tz = document.getElementById('tz');
@@ -149,12 +168,12 @@ function client() {
 export function setupPage(biz, step, ctx) {
   if (ctx.lineCode) return shell({ title: 'Connect a phone', user: ctx.user, biz: null, narrow: true, body: connectPhone(biz, ctx.lineCode) });
   const done = biz.step > 3, names = done ? SETTINGS : STEPS;
-  // on the way in: dots (done, now, to come). Afterwards the four screens of settings by name
+  // on the way in: dots (done, now, to come). Afterwards the five screens of settings by name
   const bar = done ? `<div class="steps">${names.map((s, i) => (i + 1 === step ? `<span class="on">${s}</span>` : `<a href="/b/${biz.id}/setup?step=${i + 1}" class="done">${s}</a>`)).join('')}</div>`
     : `<ol class="gdots">${names.map((s, i) => { const n = i + 1; return n === step ? `<li class="now" aria-current="step" title="${s}">${n}</li>` : n <= biz.step ? `<li${n < biz.step ? ' class="done"' : ''} title="${s}"><a href="/b/${biz.id}/setup?step=${n}" aria-label="${s}">${n < biz.step ? '✓' : n}</a></li>` : `<li title="${s}">${n}</li>`; }).join('')}</ol>`;
   const note = ctx.msg ? `<div class="note ${ctx.bad ? 'bad' : 'ok'}">${esc(ctx.msg)}</div>` : '';
   if (step === 4) return shell({ title: 'Settings: Voice', user: ctx.user, biz, on: 'Settings', body: `${bar}${note}${voicePage(biz, ctx)}`, script: ctx.errand ? rehearseScript : '' });
-  const { left, scene } = (done && step === 3 ? phoneLine : STEP[step])(biz, ctx);
+  const { left, scene } = (step === 5 ? officePage : done && step === 3 ? phoneLine : STEP[step])(biz, ctx);
   return shell({ title: `${done ? 'Settings' : 'Setup'}: ${names[step - 1]}`, user: ctx.user, biz: done ? biz : null, on: 'Settings',
     body: `<style>${GUIDE}${STAGE_CSS}</style>${bar}${note}<div class="g"><div>${left}</div>${stage(scene, 'your Envoy')}</div>`,
     script: `(${client})();${stageScript(scenes(biz, { operator: Boolean(ctx.user.operator), done }))}` });

@@ -47,6 +47,15 @@ export const scenes = (biz, { operator = true, done = false } = {}) => {
       ['put', 'chat', dana + hello], ['say', `What was said and what ${rep} did stay here`],
       ['wait', 2600],
     ],
+    calendar: [
+      ['show', page('Your calendar', field('cal', 'Write the address of your calendar', '', 'you@yourcompany.com') + field('feed', 'Paste its iCal address', '', 'https://...') + btn('con', 'Connect')), 'Write the address of your calendar', 'pc'],
+      ['type', 'cal', 'office@yourcompany.com', 'Write the address of your calendar'],
+      ['type', 'feed', 'https://.../basic.ics', 'Paste its iCal address'],
+      ['click', 'con', 'Press Connect'],
+      ['add', ok('Connected. It sees 9 busy times in the next seven days.'), 'Connected'], ['wait', 1800],
+      ['show', `<p class="l" style="margin-top:0">On a call</p>${say('me', 'Our technician can come Thursday, 8 to 12.')}${say('rep', 'That works, thank you.')}<div class="mail"><b>On your calendar: Technician visit</b>Thursday, 8:00 AM · invite from Envoy</div>`, `${rep} checks the time, then puts it on your calendar`],
+      ['wait', 2800],
+    ],
     phone: [
       ['show', page('The phone line', btn('con', 'Connect a phone')), 'On the computer, press Connect a phone', 'pc'],
       ['click', 'con'],

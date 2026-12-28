@@ -23,7 +23,7 @@ export const trail = (env, bizId, callId, after = 0) => all(env, 'SELECT id, kin
 
 // An email a call causes. On the trail always; sent unless this is practice. why: a few words in front of the title ("Workflow. ").
 export async function email(env, ctx, mail, why = '') {
-  const shown = { to: mail.to, subject: mail.subject, text: [mail.heading, ...(mail.paras || [])].filter(Boolean).join('\n\n'), ...(mail.calendar ? { attachment: 'invite.ics' } : {}) };
+  const shown = { ...(mail.as ? { from: mail.as.email } : {}), to: mail.to, ...(mail.copy ? { copy_to: mail.copy } : {}), subject: mail.subject, text: [mail.heading, ...(mail.paras || [])].filter(Boolean).join('\n\n'), ...(mail.calendar ? { attachment: 'invite.ics' } : {}) };
   const title = `${why}Email to ${mail.to}: ${mail.subject}`;
   if (ctx.dry) { await record(env, ctx, { kind: 'email', title, data: shown }); return { ok: true, practice: true }; }
   const r = await mailer.call(env, mail);

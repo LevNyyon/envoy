@@ -13,6 +13,11 @@ export function chip(name, args, r) {
   if (name === 'press_keys') return r.pressed ? { ok: true, text: 'pressed ' + r.keys } : { ok: false, text: 'no keys pressed' };
   if (name === 'note') return r.saved ? { ok: true, text: 'noted · ' + args.item + ': ' + args.value } : { ok: false, text: 'not noted' };
   if (name === 'ask_owner') return r.answered ? { ok: true, text: 'asked the office · ' + args.question + ' · ' + r.answer } : { ok: false, text: 'asked the office · ' + (args.question || '') + ' · no answer in time' };
+  if (name === 'check_calendar') return r.looked ? { ok: true, text: args.date + ' · ' + (r.taken.length ? 'taken ' + r.taken.join(', ') : 'nothing on it') } : { ok: false, text: 'could not see the calendar' };
+  if (name === 'add_to_calendar') return r.added ? { ok: true, text: 'on the calendar · ' + args.title + ' · ' + r.when } : { ok: false, text: 'not added · ' + String(r.reason).replace(/_/g, ' ') };
+  if (name === 'move_on_calendar') return r.moved ? { ok: true, text: 'moved · ' + r.when } : { ok: false, text: 'not moved · ' + String(r.reason).replace(/_/g, ' ') };
+  if (name === 'cancel_on_calendar') return r.canceled ? { ok: true, text: 'taken off the calendar · ' + r.title } : { ok: false, text: 'not taken off · ' + String(r.reason).replace(/_/g, ' ') };
+  if (name === 'send_email') return r.sent ? { ok: true, text: 'emailed ' + r.to + ' · ' + args.subject } : { ok: false, text: 'no email sent · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'finish') return r.finished ? { ok: true, text: 'finished · ' + String(r.outcome).replace(/_/g, ' ') } : { ok: false, text: 'not finished yet' + (r.missing ? ' · missing: ' + r.missing.join(', ') : '') };
   return { ok: false, text: name };
 }

@@ -1,0 +1,72 @@
+// The calendar and email tools of a call, checked with a real database in memory, a made up calendar feed and nothing sent.
+//   npm run check
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { OFFICE_RUN as T, connectCalendar } from '../src/lib/office.js';
+import { runTool, resultsTo } from '../src/lib/agent.js';
+import { toUtc, addDays, dowOf, parts } from '../src/lib/time.js';
+
+const dir = new URL('../migrations/', import.meta.url), sql = new DatabaseSync(':memory:');
+for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
+const DB = { prepare: (q) => { const s = sql.prepare(q); let b = []; const o = { bind: (...x) => { b = x; return o; }, first: async () => s.get(...b) ?? null, all: async () => ({ results: s.all(...b) }), run: async () => { const r = s.run(...b); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; } }; return o; } };
+const sent = [], env = { DB, BASE_URL: 'https://envoy.example.com', MAIL_DOMAIN: 'example.com', OPERATORS: 'boss@example.com', KEY: 'k', EMAIL: { send: async (m) => { sent.push(m); } } };
+const ics = (m) => new TextDecoder().decode(m.attachments[0].content).replace(/\r\n[ \t]/g, '');
+
+const tz = 'Asia/Jerusalem', day = addDays(parts(new Date(), tz).date, 3), weekday = dowOf(day), z = (t) => toUtc(`${day}T${t}`, tz).toISOString().replace(/[-:]|\.\d{3}/g, '');
+const feed = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:a', `DTSTART:${z('09:00')}`, `DTEND:${z('10:30')}`, 'SUMMARY:Secret dinner', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+globalThis.fetch = async (u) => (String(u).includes('private') ? new Response('no', { status: 404 }) : new Response(feed));
+
+sql.exec(`INSERT INTO businesses (id, name, rep_name, tz, owner_email, notify_email, created_at) VALUES ('b1','Bright Pipe','Avery','${tz}','','','x'); INSERT INTO errands (id, business_id, title, org, created_at, updated_at) VALUES ('e1','b1','Internet','Northline','x','x'), ('e2','b1','Other','Other','x','x'); INSERT INTO calls (id, business_id, errand_id, channel, started_at) VALUES ('c1','b1','e1','phone','x'), ('c2','b1','e1','text','x')`);
+const row = (t, id) => ({ ...sql.prepare(`SELECT * FROM ${t} WHERE id = ?`).get(id) }), ctx = (o = {}) => ({ biz: row('businesses', 'b1'), errand: row('errands', 'e1'), call: row('calls', 'c1'), channel: 'phone', dry: false, quick: true, ...o });
+
+// nothing connected: nothing happens, and a result still reaches whoever runs the install
+assert.equal((await T.add_to_calendar(env, ctx(), {})).reason, 'no_calendar'); assert.equal((await T.send_email(env, ctx(), {})).reason, 'no_email');
+assert.equal(resultsTo(env, ctx().biz), 'boss@example.com'); assert.equal(sent.length, 0);
+
+assert.deepEqual(await connectCalendar(env, ctx().biz, 'me@example.com', ''), { ok: true, sees_busy_times: true });
+const look = await T.check_calendar(env, ctx(), { date: day });
+assert.deepEqual(look.taken, ['09:00 to 10:30']); assert.ok(!JSON.stringify(look).includes('dinner')); // busy or free, never what for
+
+const visit = { title: 'Technician visit', date: day, weekday, start: '12:00', minutes: 60 };
+assert.equal((await T.add_to_calendar(env, ctx(), { ...visit, weekday: dowOf(addDays(day, 1)) })).reason, 'wrong_weekday');
+assert.equal((await T.add_to_calendar(env, ctx(), { ...visit, date: '2020-01-01', weekday: 'wed' })).reason, 'in_the_past');
+assert.equal((await T.add_to_calendar(env, ctx(), { ...visit, start: '10:00' })).reason, 'taken');
+assert.equal((await T.add_to_calendar(env, ctx(), { ...visit, start: '25:00' })).reason, 'bad_time'); assert.equal(sent.length, 0);
+
+const add = await runTool(env, ctx(), 'add_to_calendar', visit); assert.ok(add.added);
+assert.equal((await T.add_to_calendar(env, ctx(), visit)).already, true); assert.equal(sent.length, 1); // asked twice, sent once
+assert.equal(sent[0].to, 'me@example.com'); assert.equal(sent[0].from.email, 'envoy@example.com'); // an invite from yourself never lands on your calendar
+assert.match(ics(sent[0]), /METHOD:REQUEST[\s\S]*SEQUENCE:0/); assert.ok(ics(sent[0]).includes(`DTSTART:${z('12:00')}`));
+assert.deepEqual((await T.check_calendar(env, ctx(), { date: day })).taken, ['09:00 to 10:30', '12:00 to 13:00']); // the feed is behind, its own row is not
+
+assert.equal((await T.move_on_calendar(env, ctx({ errand: row('errands', 'e2') }), { event: add.event, date: day, weekday, start: '15:00' })).reason, 'unknown_event'); // another errand's
+assert.ok((await T.move_on_calendar(env, ctx(), { event: add.event, date: day, weekday, start: '12:30' })).moved); // over its own old time
+assert.match(ics(sent[1]), /SEQUENCE:1/); assert.equal(/UID:(\S+)/.exec(ics(sent[1]))[1], /UID:(\S+)/.exec(ics(sent[0]))[1]);
+assert.ok((await T.cancel_on_calendar(env, ctx(), { event: add.event })).canceled); assert.match(ics(sent[2]), /METHOD:CANCEL[\s\S]*SEQUENCE:2[\s\S]*STATUS:CANCELLED/);
+assert.equal((await T.cancel_on_calendar(env, ctx(), { event: add.event })).reason, 'unknown_event');
+
+// a rehearsal: the same answers, nothing leaves, and the real call knows nothing of it
+const dry = ctx({ dry: true, channel: 'text', call: row('calls', 'c2') }), p = await T.add_to_calendar(env, dry, visit); assert.ok(p.added); assert.equal(sent.length, 3);
+assert.equal((await T.cancel_on_calendar(env, ctx(), { event: p.event })).reason, 'unknown_event');
+
+sql.exec("UPDATE businesses SET mail_from = 'me@example.com'"); const mail = { to: 'Kim@Northline.com', subject: 'Our address', text: 'Hello Kim,\n\nThe address is 88 Canal Road.' };
+assert.equal((await T.send_email(env, ctx(), { ...mail, to: 'a@b.com, c@d.com' })).reason, 'bad_address');
+for (let i = 0; i < 3; i++) assert.ok((await runTool(env, ctx(), 'send_email', mail)).sent);
+assert.equal((await runTool(env, ctx(), 'send_email', mail)).reason, 'too_many');
+assert.deepEqual([sent[3].from.email, sent[3].to, sent[3].bcc, sent.length], ['me@example.com', 'kim@northline.com', 'me@example.com', 6]);
+sql.exec("UPDATE businesses SET mail_from = 'me@gmail.com'; DELETE FROM turns"); await T.send_email(env, ctx(), mail);
+assert.deepEqual([sent[6].from.email, sent[6].replyTo], ['envoy@example.com', 'me@gmail.com']); // another domain: from Envoy, the answers to them
+
+assert.deepEqual(await connectCalendar(env, ctx().biz, 'private@example.com', ''), { ok: true, sees_busy_times: false });
+assert.equal((await T.check_calendar(env, ctx(), { date: day })).reason, 'cannot_see'); assert.ok((await T.add_to_calendar(env, ctx(), { ...visit, start: '17:00' })).not_checked);
+// two rules of the call itself: keys only when somebody asked for keys, and no hanging up on an open question
+const said = (role, text) => sql.prepare('INSERT INTO turns (call_id, role, text, at) VALUES (?,?,?,?)').run('c1', role, text, new Date().toISOString());
+said('line', 'Northline support, this is Kim.'); assert.equal((await runTool(env, ctx(), 'press_keys', { keys: '0' })).reason, 'nobody_asked');
+setTimeout(() => said('line', 'For billing, press 3.'), 300); assert.ok((await runTool(env, ctx({ quick: false }), 'press_keys', { keys: '3' })).pressed); // the words arrive a moment after the tool
+said('line', 'For support, press 2.'); assert.ok((await runTool(env, ctx(), 'press_keys', { keys: '2' })).pressed);
+said('line', '\u05DC\u05E9\u05D9\u05E8\u05D5\u05EA \u05D4\u05E7\u05E9 \u05E9\u05EA\u05D9\u05D9\u05DD'); assert.ok((await runTool(env, ctx(), 'press_keys', { keys: '2' })).pressed); // the same in Hebrew, no digits
+const end = { outcome: 'partial', last_words: 'Thank you, goodbye.', summary: 'They will call back about it.', next_step: 'Nothing' };
+said('envoy', 'Can you send a technician?'); assert.equal((await runTool(env, ctx(), 'finish', end)).reason, 'question_open');
+said('line', 'No, sorry.'); assert.ok((await runTool(env, ctx(), 'finish', end)).finished);
+console.log('check: the calendar and email of a call, keys and hanging up ok');

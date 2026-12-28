@@ -61,7 +61,7 @@ code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.88em;backgro
 details.item{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:0 0 8px}details.item>summary{padding:12px 16px;cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;justify-content:space-between}
 details.item>summary::-webkit-details-marker{display:none}details.item[open]>summary{border-bottom:1px solid var(--line)}details.item .in{padding:14px 16px}
 details.how{margin:8px 0;font-size:14px}details.how summary{cursor:pointer;font-weight:500}details.how ol{margin:8px 0 0;padding-left:20px;color:var(--mute)}
-.fact{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}.fact:first-child{border-top:0}.fact .t{font-size:14px}.fact p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+.fact{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}.fact:first-child{border-top:0}.fact>.pill{align-self:start}.fact .t{font-size:14px}.fact p{margin:2px 0 0;font-size:14px;color:var(--mute)}
 .chat{display:flex;flex-direction:column;gap:8px;min-height:220px;max-height:440px;overflow-y:auto;padding:4px 2px 12px}
 .msg{max-width:82%;padding:9px 13px;border-radius:14px;font-size:15px;line-height:1.45;white-space:pre-wrap}
 .msg.envoy{align-self:flex-start;background:var(--paper);border:1px solid var(--line);border-bottom-left-radius:4px}

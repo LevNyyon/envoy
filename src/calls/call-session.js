@@ -54,16 +54,18 @@ export class CallSession {
     const l = this.lines[role] || (this.lines[role] = { text: '' });
     l.text += delta; clearTimeout(l.timer); l.timer = setTimeout(() => this.flush(role), 2500);
   }
-  flush(role) {
+  flush(role) { // -> settled once the words are saved: a tool reads them
+    const saved = [];
     for (const r of role ? [role] : ['line', 'envoy']) {
       const l = this.lines[r]; delete this.lines[r];
-      if (l) { clearTimeout(l.timer); if (l.text.trim()) this.state.waitUntil(logTurn(this.env, this.sid, r, l.text.trim()).catch(() => {})); }
+      if (l) { clearTimeout(l.timer); if (l.text.trim()) saved.push(logTurn(this.env, this.sid, r, l.text.trim()).catch(() => {})); }
     }
+    const all = Promise.all(saved); this.state.waitUntil(all); return all;
   }
 
   async tool(item) {
     if (!item.call_id || this.handled.has(item.call_id)) return; // the same call can be reported twice
-    this.handled.add(item.call_id); this.pending++; this.flush();
+    this.handled.add(item.call_id); this.pending++; await this.flush();
     let args = {}; try { args = JSON.parse(item.arguments || '{}'); } catch { /* none */ }
     const result = await runTool(this.env, this.ctx, item.name, args);
     if (item.name === 'press_keys' && result.pressed) for (const k of result.keys) { this.send({ type: 'transport.dtmf.send', event: k }); await sleep(250); } // one tone per key

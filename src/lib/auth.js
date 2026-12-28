@@ -1,7 +1,7 @@
 // Who is this. The person who installed it holds the install key: /start#key=<key> makes them the operator, who sees every office.
 // An office's owner the operator named signs in with a link by email (20 minutes, one use) and sees only their own office.
 // Nobody else gets in: there is no sign up, because every call spends the installer's OpenAI account.
-// A machine (the text test suite, scripts) sends the install key in the x-envoy-key header.
+// A machine (the text test suite, scripts, an agent) sends the install key: x-envoy-key: <key>, or authorization: Bearer <key>.
 import mailer from '../gateways/mailer.js';
 import { one, run, now } from './store.js';
 
@@ -15,7 +15,7 @@ const isKey = (env, key) => Boolean(key && env.KEY && same(String(key), env.KEY)
 
 // -> { email, operator, machine?, token? } or null. email is '' for the operator who came in with the key.
 export async function who(req, env) {
-  if (isKey(env, req.headers.get('x-envoy-key'))) return { email: '', operator: true, machine: true };
+  if (isKey(env, req.headers.get('x-envoy-key') || (/^Bearer (\S+)$/i.exec(req.headers.get('authorization') || '') || [])[1])) return { email: '', operator: true, machine: true };
   const tok = (/(?:^|;\s*)envoy=([a-f0-9]{64})/.exec(req.headers.get('cookie') || '') || [])[1];
   if (!tok) return null;
   const s = await one(env, "SELECT email, kind FROM logins WHERE token = ? AND kind IN ('session', 'owner') AND expires_at > ?", tok, now());

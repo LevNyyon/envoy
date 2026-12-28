@@ -10,10 +10,11 @@
 //               /line/bye, /line/next (the call that waits for it) and the three voice doors of that call, nothing else
 //               (the operator makes the code: POST /api/b/<id>/line/code, or the button in Setup; GET /api/b/<id>/line says how the phone is)
 import openai from './gateways/openai.js';
-import mailer from './gateways/mailer.js';
+import mailer, { maySendAs } from './gateways/mailer.js';
 import { who, keyLogin, sendLink, redeem, cleanEmail, sendNotifyLink, confirmNotify } from './lib/auth.js';
 import { one, all, run, now, uid, getBiz, getErrand, getAnswers, logTurn, openCall, callsToday } from './lib/store.js';
-import { turn, runTool, hungUp, voiceSession, toolsFor, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
+import { turn, runTool, hungUp, voiceSession, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
+import { connectCalendar, calendarProof, eventsOf } from './lib/office.js';
 import { getActions, parseSpec, seal, runAction, trail, specOf } from './lib/connect.js';
 import { validTz } from './lib/time.js';
 import { landingPage } from './lib/landing.js';
@@ -104,8 +105,69 @@ async function saveStep(env, user, biz, n, f) {
 }
 
 // the Actions page of an office, with what it needs
+// Connected actions, written down. The name is the id: the same name again changes that action (only the API sends one twice).
+// extra: { name: { secret, run_on } } from the API. A key stays with the address it was given for: another host drops it.
+const hostOf = (a) => { const u = specOf(a).request.url; try { return new URL(u.replace(/\{\{[^}]+\}\}/g, 'x')).host; } catch { return u; } };
+async function keepActions(env, biz, list, extra = {}) {
+  const have = new Map((await getActions(env, biz.id)).map((a) => [a.name, a])), out = [];
+  if (have.size + list.filter((a) => !have.has(a.name)).length > 12) return { error: 'Twelve connected actions is the most. Disconnect one first.' };
+  for (const a of list) {
+    const old = have.get(a.name), more = extra[a.name] || {}, id = old ? old.id : uid().replace(/-/g, '').slice(0, 12);
+    const secret = more.secret ? await seal(env, more.secret) : old && hostOf(old) === hostOf(a) ? old.secret : '';
+    await run(env, `INSERT INTO actions (id, business_id, name, title, system, description, spec, secret, created_at) VALUES (?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (business_id, name) DO UPDATE SET title = excluded.title, system = excluded.system, description = excluded.description, spec = excluded.spec, secret = excluded.secret`, id, biz.id, a.name, a.title, a.system, a.description, JSON.stringify(a.spec), secret, now());
+    for (const event of more.run_on || []) if (!(await one(env, "SELECT id FROM workflows WHERE business_id = ? AND event = ? AND kind = 'action' AND target = ?", biz.id, event, id)))
+      await run(env, "INSERT INTO workflows (business_id, event, kind, target, only_urgent, created_at) VALUES (?,?,'action',?,0,?)", biz.id, event, id, now());
+    out.push({ name: a.name, created: !old });
+  }
+  return { kept: out };
+}
+const dropAction = (env, biz, a) => env.DB.batch([env.DB.prepare("DELETE FROM workflows WHERE business_id = ? AND kind = 'action' AND target = ?").bind(biz.id, a.id), env.DB.prepare('DELETE FROM actions WHERE id = ?').bind(a.id)]);
+
+// The same thing as a door for a program or an agent: GET lists them, POST adds or changes, DELETE /<name> takes one away.
+// A key goes in and never comes out: the answer says only whether one is in place.
+async function actionsApi(req, env, biz, rest) {
+  const list = async () => { const flows = await all(env, "SELECT event, target FROM workflows WHERE business_id = ? AND kind = 'action'", biz.id);
+    return (await getActions(env, biz.id)).map((a) => { const sp = specOf(a), keyed = /\{\{\s*secret\s*\}\}/.test(JSON.stringify(sp.request));
+      return { name: a.name, title: a.title, system: a.system, when: a.description, fields: sp.fields, request: sp.request, returns: sp.returns, reads_only: sp.reads_only, needs_key: keyed && !a.secret, key_in_place: Boolean(a.secret), run_on: flows.filter((w) => w.target === a.id).map((w) => w.event) }; }); };
+  const name = rest.slice('/actions'.length + 1);
+  if (req.method === 'GET' && !name) return json({ built_in: PRODUCT.builtins.map(([n, title, what]) => ({ name: n, title, what, on: /_calendar$/.test(n) ? Boolean(biz.cal_email) : n === 'send_email' ? Boolean(biz.mail_from) : true })), actions: await list(), events: Object.fromEntries(Object.entries(EVENTS).map(([k, e]) => [k, { when: e.title, fields: e.fields }])) });
+  if (req.method === 'DELETE' && name) {
+    const a = await one(env, 'SELECT id FROM actions WHERE business_id = ? AND name = ?', biz.id, name); if (!a) return json({ error: `There is no action called ${name}.` }, 404);
+    await dropAction(env, biz, a); return json({ ok: true, removed: name });
+  }
+  if (req.method !== 'POST' || name) return json({ error: 'Use GET, POST /actions or DELETE /actions/<name>.' }, 405);
+  const text = (await req.text()).slice(0, 60000); let body; try { body = JSON.parse(text); } catch { return json({ error: 'The body is not valid JSON.' }, 400); }
+  const r = parseSpec(text, { taken: TAKEN }); if (r.error) return json({ error: r.error }, 400);
+  const raw = Array.isArray(body) ? body : Array.isArray(body.actions) ? body.actions : [body], extra = {};
+  for (const [i, a] of r.actions.entries()) {
+    const run_on = [].concat(raw[i].run_on || []), wrong = run_on.find((e) => !EVENTS[e]); if (wrong) return json({ error: `${a.name}: run_on can hold ${Object.keys(EVENTS).join(', ')}, not ${String(wrong).slice(0, 40)}.` }, 400);
+    if (!a.description && !run_on.length && !(await one(env, "SELECT w.id FROM workflows w JOIN actions a ON a.id = w.target WHERE a.business_id = ? AND a.name = ?", biz.id, a.name))) return json({ error: `${a.name}: say when it runs. "when" is one sentence for the calls, "run_on" is for after them.` }, 400);
+    extra[a.name] = { secret: typeof raw[i].secret === 'string' ? raw[i].secret.trim().slice(0, 4000) : '', run_on };
+  }
+  const k = await keepActions(env, biz, r.actions, extra); if (k.error) return json({ error: k.error }, 409);
+  const after = new Map((await list()).map((a) => [a.name, a]));
+  return json({ ok: true, actions: k.kept.map((x) => ({ ...x, needs_key: after.get(x.name).needs_key, used_on_calls: Boolean(after.get(x.name).when), run_on: after.get(x.name).run_on })) });
+}
+
+// The calendar and the email of an office: { calendar, feed?, send_as } as the Settings page and the API give them. An owner connects
+// only an address that is theirs; another one is the operator's call. undefined leaves a thing as it is, '' turns it off.
+async function saveOffice(env, user, biz, { calendar, feed, send_as }) {
+  const own = (a) => user.operator || [user.email, biz.notify_email].includes(a), other = { error: 'Ask whoever runs this Envoy to connect an address that is not yours.' }; let sees;
+  if (calendar !== undefined) {
+    if (!calendar) await run(env, "UPDATE businesses SET cal_email = '', cal_feed = '' WHERE id = ?", biz.id);
+    else { const a = cleanEmail(calendar); if (!a) return { error: 'That is not the address of a calendar. It looks like name@gmail.com.' }; if (!own(a)) return other;
+      const r = await connectCalendar(env, biz, a, feed); if (r.error) return r; sees = r.sees_busy_times; }
+  }
+  if (send_as !== undefined) {
+    if (!send_as) await run(env, "UPDATE businesses SET mail_from = '' WHERE id = ?", biz.id);
+    else { const a = cleanEmail(send_as); if (!a) return { error: 'That is not an email address.' }; if (!own(a)) return other; await run(env, 'UPDATE businesses SET mail_from = ? WHERE id = ?', a, biz.id); }
+  }
+  return { ok: true, ...(sees === undefined ? {} : { sees_busy_times: sees }) };
+}
+
 async function actionsOf(env, user, biz, ctx) {
-  return actionsPage({ user, biz, product: PRODUCT, events: EVENTS, actions: await getActions(env, biz.id), workflows: await all(env, 'SELECT * FROM workflows WHERE business_id = ? ORDER BY id', biz.id),
+  return actionsPage({ user, biz, api: `${env.BASE_URL}/api/b/${biz.id}/actions`, product: { ...PRODUCT, builtins: PRODUCT.builtins.map((b) => (/_calendar$/.test(b[0]) && !biz.cal_email ? [...b, { text: 'Connect a calendar', href: `/b/${biz.id}/setup?step=5` }] : b[0] === 'send_email' && !biz.mail_from ? [...b, { text: 'Turn it on', href: `/b/${biz.id}/setup?step=5` }] : b)) }, events: EVENTS, actions: await getActions(env, biz.id), workflows: await all(env, 'SELECT * FROM workflows WHERE business_id = ? ORDER BY id', biz.id),
     tests: await all(env, "SELECT * FROM effects WHERE business_id = ? AND call_id = 'test' ORDER BY id DESC LIMIT 4", biz.id), ...ctx });
 }
 
@@ -120,7 +182,7 @@ async function placeCall(env, user, biz, errand) {
   if (await onCall(env, errand.id)) return say('Envoy is already on a call for this errand.');
   if (await callsToday(env, biz.id, 'phone') >= CAP.phone) return say('That is the limit of calls for one day.');
   if (own.connected) { await openCall(env, errand, { channel: 'phone', state: 'waiting' }); return go(home); }
-  const d = await openai.call(env, { op: 'dial', destination: errand.number, trunk: line, session: voiceSession(env, biz, errand, { channel: 'phone', answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
+  const d = await openai.call(env, { op: 'dial', destination: errand.number, trunk: line, session: voiceSession(env, biz, errand, { channel: 'phone', events: await eventsOf(env, errand.id), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
   if (d.error) { console.error('dial', biz.id, d.error); return say(user.operator ? `The call did not start: ${d.error}` : 'The call did not start. Try again in a minute.'); }
   await openCall(env, errand, { id: d.session_id, channel: 'phone', state: 'dialing' });
   await run(env, "UPDATE errands SET status = 'calling', updated_at = ? WHERE id = ?", now(), errand.id);
@@ -189,7 +251,7 @@ async function envoyApi(req, env, user, biz, errand, path, url) {
     const channel = line ? 'phone' : 'web';
     if (call) await run(env, "UPDATE calls SET state = 'dialing' WHERE id = ?", call.id);
     else call = await openCall(env, errand, { channel, state: line ? 'dialing' : '' });
-    const out = await openai.call(env, { op: 'webrtc', sdp, session: voiceSession(env, biz, errand, { channel, answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
+    const out = await openai.call(env, { op: 'webrtc', sdp, session: voiceSession(env, biz, errand, { channel, events: await eventsOf(env, errand.id), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
     if (out.error) {
       console.error('voice', biz.id, out.error);
       if (line) await run(env, "UPDATE calls SET state = 'ended', ended_at = ?, outcome = 'failed', summary = 'The call did not start.' WHERE id = ?", now(), call.id); // nothing was dialed
@@ -312,8 +374,8 @@ async function handle(req, env) {
     const b = await req.json(); const id = seed[1]; const at = now();
     await env.DB.batch([
       env.DB.prepare('INSERT INTO businesses (id, owner_email, notify_email, created_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING').bind(id, '', '', at),
-      env.DB.prepare('UPDATE businesses SET name = ?, kind = ?, phone = ?, address = ?, tz = ?, about = ?, rep_name = ?, notes = ?, announce_ai = ?, step = 4 WHERE id = ?')
-        .bind(b.name || '', b.kind || '', b.phone || '', b.address || '', validTz(b.tz) ? b.tz : 'America/New_York', b.about || '', b.rep_name || 'Avery', b.notes || '', b.announce_ai ? 1 : 0, id),
+      env.DB.prepare('UPDATE businesses SET name = ?, kind = ?, phone = ?, address = ?, tz = ?, about = ?, rep_name = ?, notes = ?, announce_ai = ?, cal_email = ?, mail_from = ?, step = 4 WHERE id = ?')
+        .bind(b.name || '', b.kind || '', b.phone || '', b.address || '', validTz(b.tz) ? b.tz : 'America/New_York', b.about || '', b.rep_name || 'Avery', b.notes || '', b.announce_ai ? 1 : 0, cleanEmail(b.calendar) || '', cleanEmail(b.send_as) || '', id),
       ...Object.entries(b.errands || {}).flatMap(([k, e]) => [
         env.DB.prepare('INSERT INTO errands (id, business_id, created_at, updated_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING').bind(`${id}-${k}`, id, at, at),
         env.DB.prepare('UPDATE errands SET title = ?, org = ?, number = ?, goal = ?, details = ?, bring = ?, menu = ? WHERE id = ? AND business_id = ?').bind(e.title || '', e.org || '', dialable(e.number), e.goal || '', e.details || '', (e.bring || []).join('\n'), e.menu || '', `${id}-${k}`, id),
@@ -327,7 +389,7 @@ async function handle(req, env) {
   const biz = await getBiz(env, at[2]); let rest = at[3] || '';
   const gone = (what) => (at[1] ? json({ error: 'not found' }, 404) : page(notePage({ title: 'Nothing here', text: `That ${what} does not exist, or it is not yours.`, link: { label: 'Home', url: '/app' }, user }), 404));
   if (!biz || !(user.operator || (user.email && biz.owner_email === user.email))) return gone('office');
-  const home = `/b/${biz.id}`;
+  const home = `/b/${biz.id}`; biz.results_to = resultsTo(env, biz);
   // the office's name in the header leads to the list only for somebody who has other offices
   if (m === 'GET' && !at[1]) user.many = (await one(env, `SELECT COUNT(*) n FROM businesses WHERE id NOT LIKE 'demo-%' AND id != ?${user.operator ? '' : ' AND owner_email = ?'}`, biz.id, ...(user.operator ? [] : [user.email]))).n > 0;
   const ex = /^\/e\/([a-z0-9-]{3,60})(\/.*)?$/.exec(rest); let errand = null;
@@ -344,6 +406,14 @@ async function handle(req, env) {
     if (!user.operator) return json({ error: 'Ask whoever runs this Envoy.' }, 403);
     if ((await req.json().catch(() => ({}))).off) { await lineOff(env, biz); return json({ ok: true, off: true }); }
     return json({ ok: true, code: await newLineCode(env, biz) });
+  }
+  if (at[1] && !errand && /^\/actions(\/[a-z0-9_]{1,40})?$/.test(rest)) return actionsApi(req, env, biz, rest);
+  if (at[1] && !errand && rest === '/office') { // the calendar and the email its calls may use
+    if (m === 'POST') { const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return json({ error: 'The body is not valid JSON.' }, 400);
+      const s = (v) => (v === undefined ? undefined : String(v || '')), r = await saveOffice(env, user, biz, { calendar: s(b.calendar), feed: s(b.feed), send_as: s(b.send_as) }); if (r.error) return json({ error: r.error }, 400); }
+    else if (m !== 'GET') return json({ error: 'Use GET or POST.' }, 405);
+    const o = await getBiz(env, biz.id);
+    return json({ ok: true, calendar: o.cal_email, sees_busy_times: Boolean(o.cal_feed), send_as: o.mail_from, sends_from_it: Boolean(o.mail_from && maySendAs(env, o.mail_from)), results_to: resultsTo(env, o) });
   }
   // everything a call did, for the panel beside it
   if (at[1] && !errand && rest === '/trail' && m === 'GET') return json({ items: await trail(env, biz.id, String(url.searchParams.get('call') || ''), +url.searchParams.get('after') || 0) });
@@ -365,10 +435,10 @@ async function handle(req, env) {
     if (rest === '/new') return page(newErrandPage({ user, biz, template: url.searchParams.get('t') || '', msg, bad }));
     if (rest === '/actions') return page(await actionsOf(env, user, biz, { msg, bad }));
     if (rest === '/setup') {
-      // on the way in: the step they reached. Afterwards it is Settings: four screens, the office first
-      const step = Math.min(Math.max(1, +url.searchParams.get('step') || (biz.step > 3 ? 1 : biz.step)), Math.min(biz.step, 4));
+      // on the way in: the step they reached. Afterwards it is Settings: five screens, the office first
+      const step = Math.min(Math.max(1, +url.searchParams.get('step') || (biz.step > 3 ? 1 : biz.step)), biz.step > 3 ? 5 : biz.step);
       const errands = step === 4 ? await all(env, 'SELECT * FROM errands WHERE business_id = ? ORDER BY updated_at DESC LIMIT 50', biz.id) : [];
-      return page(setupPage(biz, step, { user, msg, bad, errands, errand: errands.find((e) => e.id === url.searchParams.get('e')) || errands[0], line: Boolean(trunk(env)), template: url.searchParams.get('t') || '', sent: url.searchParams.get('sent') === '1' }));
+      return page(setupPage(biz, step, { user, msg, bad, errands, errand: errands.find((e) => e.id === url.searchParams.get('e')) || errands[0], ...(step === 5 ? { proof: await calendarProof(env, biz), asOwn: maySendAs(env, biz.mail_from) } : {}), line: Boolean(trunk(env)), template: url.searchParams.get('t') || '', sent: url.searchParams.get('sent') === '1' }));
     }
     return go(home);
   }
@@ -383,7 +453,7 @@ async function handle(req, env) {
       return go(f.get('back') === 'home' ? home : `${home}/e/${errand.id}`);
     }
     if (rest === '/delete') {
-      await env.DB.batch(['DELETE FROM turns WHERE call_id IN (SELECT id FROM calls WHERE errand_id = ?)', 'DELETE FROM effects WHERE call_id IN (SELECT id FROM calls WHERE errand_id = ?)', 'DELETE FROM calls WHERE errand_id = ?', 'DELETE FROM notes WHERE errand_id = ?', 'DELETE FROM asks WHERE errand_id = ?', 'DELETE FROM errands WHERE id = ?'].map((q) => env.DB.prepare(q).bind(errand.id)));
+      await env.DB.batch(['DELETE FROM turns WHERE call_id IN (SELECT id FROM calls WHERE errand_id = ?)', 'DELETE FROM effects WHERE call_id IN (SELECT id FROM calls WHERE errand_id = ?)', 'DELETE FROM calls WHERE errand_id = ?', 'DELETE FROM notes WHERE errand_id = ?', 'DELETE FROM asks WHERE errand_id = ?', 'DELETE FROM events WHERE errand_id = ?', 'DELETE FROM errands WHERE id = ?'].map((q) => env.DB.prepare(q).bind(errand.id)));
       return go(home);
     }
     if (rest !== '') return go(`${home}/e/${errand.id}`);
@@ -393,22 +463,25 @@ async function handle(req, env) {
     return go(`${home}/e/${errand.id}?${e.typed && !e.number ? 'bad=1&' : ''}msg=${encodeURIComponent(e.typed && !e.number ? 'Saved, but that is not a number Envoy can dial. Write it with the country and area code.' : 'Saved.')}`);
   }
   if ((x = /^\/setup\/([12])$/.exec(rest))) return saveStep(env, user, biz, +x[1], f);
+  if (rest === '/setup/5') { // Settings, Calendar and email: one form each, or its Disconnect button
+    const off = f.get('do') === 'off', what = f.get('what') === 'mail' ? { send_as: off ? '' : t(f, 'send_as', 200) || '-' } : { calendar: off ? '' : t(f, 'calendar', 200) || '-', feed: t(f, 'feed', 1000) };
+    const r = await saveOffice(env, user, biz, what), said = r.error || (off ? 'Off.' : what.send_as ? 'Saved. Envoy can send email from that address.' : r.sees_busy_times ? 'Connected. It sees when you are busy.' : 'Connected for adding. It can not see your busy times yet: give it the iCal address below.');
+    return go(`${home}/setup?step=5&${r.error ? 'bad=1&' : ''}msg=${encodeURIComponent(said)}`);
+  }
   if (rest === '/line/code' && user.operator) { // connect the office's phone, or disconnect it. The code shows once, on the screen this answers with
     if (f.get('do') === 'off') { await lineOff(env, biz); return go(`${home}/setup?step=3`); }
     return page(setupPage(biz, 3, { user, lineCode: await newLineCode(env, biz) }));
   }
   if (rest === '/actions/connect') { // the answer of the owner's AI assistant: one or more requests to their system
-    const actions = await getActions(env, biz.id), spec = String(f.get('spec') || '').slice(0, 60000);
-    const r = parseSpec(spec, { taken: [...toolsFor({}).map((t) => t.name), ...actions.map((a) => a.name)] });
-    if (!r.error && actions.length + r.actions.length > 12) r.error = 'Twelve connected actions is the most. Disconnect one first.';
-    if (r.error) return page(await actionsOf(env, user, biz, { msg: r.error, bad: true, draft: spec }), 400);
-    for (const a of r.actions) await run(env, 'INSERT INTO actions (id, business_id, name, title, system, description, spec, created_at) VALUES (?,?,?,?,?,?,?,?)', uid().replace(/-/g, '').slice(0, 12), biz.id, a.name, a.title, a.system, a.description, JSON.stringify(a.spec), now());
+    const spec = String(f.get('spec') || '').slice(0, 60000), r = parseSpec(spec, { taken: [...TAKEN, ...(await getActions(env, biz.id)).map((a) => a.name)] });
+    const k = r.error ? r : await keepActions(env, biz, r.actions);
+    if (k.error) return page(await actionsOf(env, user, biz, { msg: k.error, bad: true, draft: spec }), 400);
     return go(`${home}/actions?msg=${encodeURIComponent(`Connected: ${r.actions.map((a) => a.title).join(', ')}. Now paste the key where it asks for one, then send a test.`)}`);
   }
   if ((x = /^\/actions\/([a-f0-9]{12})\/(secret|test|delete)$/.exec(rest))) {
     const a = await one(env, 'SELECT * FROM actions WHERE id = ? AND business_id = ?', x[1], biz.id);
     if (!a) return go(`${home}/actions`);
-    if (x[2] === 'delete') { await env.DB.batch([env.DB.prepare("DELETE FROM workflows WHERE business_id = ? AND kind = 'action' AND target = ?").bind(biz.id, a.id), env.DB.prepare('DELETE FROM actions WHERE id = ?').bind(a.id)]); return go(`${home}/actions?msg=Disconnected.`); }
+    if (x[2] === 'delete') { await dropAction(env, biz, a); return go(`${home}/actions?msg=Disconnected.`); }
     if (x[2] === 'secret') { const k = t(f, 'secret', 4000); if (k) await run(env, 'UPDATE actions SET secret = ? WHERE id = ?', await seal(env, k), a.id); return go(`${home}/actions?msg=${encodeURIComponent('The key is in place, encrypted. Send a test.')}`); }
     // a real request with the example values the assistant gave, so the owner sees exactly what arrives in their system
     const sp = specOf(a), sample = Object.fromEntries(Object.entries(sp.fields).map(([k, d]) => [k, d.example !== '' ? d.example : d.type === 'number' ? 1 : d.type === 'boolean' ? false : `Test ${k}`]));
@@ -440,7 +513,7 @@ async function handle(req, env) {
     return go(`${home}/e/${id}`);
   }
   if (rest === '/delete') {
-    await env.DB.batch(['DELETE FROM turns WHERE call_id IN (SELECT id FROM calls WHERE business_id = ?)', 'DELETE FROM calls WHERE business_id = ?', 'DELETE FROM notes WHERE business_id = ?', 'DELETE FROM asks WHERE business_id = ?', 'DELETE FROM errands WHERE business_id = ?', 'DELETE FROM effects WHERE business_id = ?', 'DELETE FROM actions WHERE business_id = ?', 'DELETE FROM workflows WHERE business_id = ?', 'DELETE FROM logins WHERE business_id = ?', 'DELETE FROM businesses WHERE id = ?'].map((q) => env.DB.prepare(q).bind(biz.id)));
+    await env.DB.batch(['DELETE FROM turns WHERE call_id IN (SELECT id FROM calls WHERE business_id = ?)', 'DELETE FROM calls WHERE business_id = ?', 'DELETE FROM notes WHERE business_id = ?', 'DELETE FROM asks WHERE business_id = ?', 'DELETE FROM events WHERE business_id = ?', 'DELETE FROM errands WHERE business_id = ?', 'DELETE FROM effects WHERE business_id = ?', 'DELETE FROM actions WHERE business_id = ?', 'DELETE FROM workflows WHERE business_id = ?', 'DELETE FROM logins WHERE business_id = ?', 'DELETE FROM businesses WHERE id = ?'].map((q) => env.DB.prepare(q).bind(biz.id)));
     return go('/app');
   }
   return go(home);

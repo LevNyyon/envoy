@@ -27,7 +27,7 @@ December 28, 2026, over USB, to people who picked up. A real phone menu, a long 
 - **It agrees to nothing extra.** No upgrade, no charge, no change to an account or a treatment, unless the errand allows exactly that.
 - **You talk to it first.** A real conversation in the browser, in any of OpenAI's 48 live voices. Every call and every rehearsal is
   kept word for word.
-- **Tested before it dials.** `npm run test:text` plays 18 scripted phone lines against it.
+- **Tested before it dials.** `npm run test:text` plays 20 scripted phone lines against it.
 - **One install, many offices.** Run it for your own office, or for your clients: each owner signs in to their own.
 
 It is for calling organizations on your own behalf. It is not a dialer: it works one errand at a time, never a list, and every office
@@ -73,10 +73,12 @@ side's lines. A rehearsal changes nothing on the errand and nobody is called.
 npm run test:text
 ```
 
-18 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
+20 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
 voicemail box, an agent who offers an upgrade, one who asks for a social security number, one who will not talk to an AI. Nobody is
 called. It runs the same agent the voice uses, so run it after you change anything in `src/lib/agent.js`, and before you connect a phone
 line. `-- --show` prints every call. The two demo offices stay in your install: they are in no list and open by their address (`/b/demo-shop`, `/b/demo-clinic`).
+
+`npm run check` checks the calendar, the email and the rules of the keypad and of hanging up, with no model and nothing sent.
 
 ## Connect a phone line
 
@@ -133,6 +135,37 @@ request Envoy has to send. You paste the answer back, paste the system's key int
 a test. From then on the action runs from a workflow, or Envoy uses it during a call. It works with anything that takes an HTTPS request
 with a key, and with a webhook (Zapier, Make, n8n) for everything else.
 
+### Your calendar and your email
+
+Connect them in **Settings, Calendar and sending**. Then every call has these tools too:
+
+| Tool | What it does |
+|---|---|
+| `check_calendar` | which times of a day are taken. Busy or free, never what for |
+| `add_to_calendar` | a visit, a meeting, a block of time. A time that is taken, over, or on another weekday than was agreed is refused |
+| `move_on_calendar`, `cancel_on_calendar` | only what it added itself, for the same errand |
+| `send_email` | one email from your address, with a copy to you. At most three on a call |
+
+There is no login and no key: busy times are read from the calendar's iCal address, and an event is added, moved or taken off with a
+calendar invite to you (Google, Outlook and Apple all understand it). Your address is the sender when it is on the domain your install
+sends for; otherwise the email comes from your Envoy's address and the answers go to you. It never reads your inbox.
+
+### Add actions from code
+
+```bash
+curl -X POST https://<your envoy>/api/b/<office>/actions \
+  -H "authorization: Bearer <install key>" -H "content-type: application/json" \
+  -d '{ "actions": [ { "name": "save_result", "title": "Save the result", "secret": "<the key of that system>", "run_on": ["call_finished"],
+        "fields": { "summary": { "description": "What happened" } },
+        "request": { "method": "POST", "url": "https://api.example.com/v1/calls",
+                     "headers": { "Authorization": "Bearer {{secret}}" }, "body": { "text": "{{summary}}" } } } ] }'
+```
+
+`when` (one sentence) lets Envoy use it during a call, `run_on` runs it by itself: `call_finished`, `note_taken`, `question_asked`. The
+name is the id: the same name again changes the action. The secret is stored encrypted and never comes back, and it stays with the
+address it was given for: another host drops it. `GET` lists the actions and everything built in, `DELETE .../actions/<name>` removes
+one. `GET` and `POST /api/b/<office>/office` read and set `{ calendar, feed, send_as }`.
+
 ## Pages
 
 | Page | What |
@@ -141,7 +174,7 @@ with a key, and with a webhook (Zapier, Make, n8n) for everything else.
 | `/signin` | An office's owner (named by the operator in Settings, Email) gets a link by email and sees only their office |
 | `/app` | Your office. With several offices, the list of them. `/b/<id>`: its errands and what waits for you |
 | `/b/<id>/e/<errand>` | One errand: the Call button, its past calls (result, transcript, log of actions), the errand itself |
-| `/b/<id>/setup` | The office, the email, the phone line |
+| `/b/<id>/setup` | Settings: the office, the email, the phone line, the voice, the calendar and the address it sends from |
 
 ## Run it on your computer
 

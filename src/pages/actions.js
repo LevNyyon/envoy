@@ -36,9 +36,10 @@ function client() {
   draw();
 }
 
-// product: { name, agent, what, builtins: [[name, title, what it does]], goals: [..], always: (biz) => [..] }. events: { key: { title, fields } }.
+// product: { name, agent, what, builtins: [[name, title, what it does, { text, href }: what turns it on, when it is off]], goals: [..], always: (biz) => [..] }. events: { key: { title, fields } }.
 // actions, workflows: this business's rows. tests: the last lines of the trail that came from the Test buttons.
-export function actionsPage({ user, biz, product, events, actions, workflows, tests = [], msg, bad, draft = '' }) {
+// api: the address of the door that takes the same JSON from a program (optional).
+export function actionsPage({ user, biz, product, events, actions, workflows, tests = [], msg, bad, draft = '', api = '' }) {
   const home = `/b/${biz.id}`, agent = esc(biz.rep_name), byId = new Map(actions.map((a) => [a.id, a]));
   const connected = actions.map((a) => {
     const sp = specOf(a), keyed = /\{\{\s*secret\s*\}\}/.test(JSON.stringify(sp.request)), host = sp.request.url === '{{secret}}' ? 'a webhook' : (() => { try { return new URL(sp.request.url.replace(/\{\{[^}]+\}\}/g, 'x')).host; } catch { return ''; } })();
@@ -54,7 +55,7 @@ ${keyed ? form(`${home}/actions/${a.id}/secret`, `<label>The key of ${esc(a.syst
   const body = `<h1>Actions</h1><p class="lead">What ${agent} can do on a call, the systems of yours it can reach, and what happens by itself afterwards. Everything it does on a call shows up beside that call, with the data.</p>
 ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 <div class="sech">On a call, ${agent} can</div>
-<div class="card">${product.builtins.map(([n, title, what]) => `<div class="fact"><div><div class="t">${esc(title)} <code>${esc(n)}</code></div><p>${esc(what)}</p></div>${pill('Built in')}</div>`).join('')}
+<div class="card">${product.builtins.map(([n, title, what, off]) => `<div class="fact"><div><div class="t">${esc(title)} <code>${esc(n)}</code></div><p>${esc(what)}</p></div>${off ? `<a class="small" style="white-space:nowrap" href="${esc(off.href)}">${esc(off.text)}</a>` : pill('Built in')}</div>`).join('')}
 ${actions.filter((a) => a.description).map((a) => `<div class="fact"><div><div class="t">${esc(a.title)} <code>${esc(a.name)}</code></div><p>${esc(a.description)}</p></div>${pill(a.system || 'Connected', 'good')}</div>`).join('')}</div>
 
 <div class="sech">Connect your CRM, or any other system</div>
@@ -65,6 +66,15 @@ ${actions.filter((a) => a.description).map((a) => `<div class="fact"><div><div c
 <div class="row" style="margin-top:8px"><button type="button" id="copy">Copy the prompt</button><span class="small muted">It asks your assistant for the request only. It never asks for a key.</span></div>
 ${form(`${home}/actions/connect`, `<label>3. Paste your assistant's answer here</label><textarea name="spec" required rows="6" placeholder='{ "actions": [ ... ] }' style="font:400 12px/1.5 'JetBrains Mono',ui-monospace,monospace">${esc(draft)}</textarea><div class="row" style="margin-top:10px"><button>Connect</button><span class="small muted">Then you paste the system's key into the action, and send a test.</span></div>`)}</div>
 ${connected ? `<div class="sech">Connected</div>${connected}` : ''}
+${api && user.operator ? `<div class="sech">Or add them from code</div>
+<div class="card"><p style="margin:0">The same JSON, sent by a program or an agent. A name that is there already is changed. <code>secret</code> holds the system's key: it is kept encrypted and never comes back. <code>run_on</code> runs the action after a call: ${Object.keys(events).map((k) => `<code>${esc(k)}</code>`).join(', ')}.</p>
+<pre class="code">curl -X POST ${esc(api)} \\
+  -H "authorization: Bearer $KEY" -H "content-type: application/json" \\
+  -d '{ "actions": [ { "name": "save_result", "title": "Save the result", "secret": "...", "run_on": ["call_finished"],
+        "fields": { "summary": { "description": "What happened" } },
+        "request": { "method": "POST", "url": "https://api.example.com/v1/calls",
+                     "headers": { "Authorization": "Bearer {{secret}}" }, "body": { "text": "{{summary}}" } } } ] }'</pre>
+<p class="small muted" style="margin:10px 0 0"><code>GET</code> lists them and everything built in. <code>DELETE</code> with the name at the end takes one away. $KEY is the install key, in the file <code>.key</code> of the install folder.</p></div>` : ''}
 ${tests.length ? `<div class="sech">Your last tests</div><div class="card">${tests.map(fxHtml).join('')}</div>` : ''}
 
 <div class="sech">Workflows: when this happens, do that</div>

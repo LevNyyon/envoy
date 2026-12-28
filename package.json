@@ -12,6 +12,7 @@
     "setup": "node scripts/setup.mjs",
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8835",
     "test:text": "node scripts/text-test.mjs",
+    "check": "node scripts/office-check.mjs",
     "check:line": "node scripts/line-check.mjs"
   },
   "dependencies": {

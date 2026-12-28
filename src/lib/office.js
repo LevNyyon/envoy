@@ -1,0 +1,175 @@
+// THE OFFICE'S CALENDAR AND EMAIL, as tools of a call. All of it is code: a tool checks what it was given, does one thing and answers
+// with what happened. No keys and no logins: busy times are read from the calendar's own feed (busy or free, never what for), and an
+// event is added, moved or taken off with a calendar invite, which every calendar understands. So Envoy can change only what it put
+// there itself.
+import { busyFromIcs, invite } from './ics.js';
+import { toUtc, parts, addDays, dowOf, DOWS, sayWhen } from './time.js';
+import { email, safeUrl } from './connect.js';
+import { all, one, run, now } from './store.js';
+import { from } from '../gateways/mailer.js';
+
+const str = (description) => ({ type: 'string', description });
+const DATE = str('The day, YYYY-MM-DD, on the office clock.'), START = str('When it starts, HH:MM, 24 hour clock, on the office clock.');
+const WEEKDAY = { type: 'string', enum: DOWS, description: 'The weekday of that date, as it was agreed. It is checked against the date.' };
+const obj = (required, properties) => ({ type: 'object', additionalProperties: false, required, properties });
+
+export const calTools = (biz) => (!biz.cal_email ? [] : [
+  { name: 'check_calendar', description: 'Which times of one day are taken on the calendar of the office. Call it before you agree to a time or offer one.',
+    parameters: obj(['date'], { date: DATE }) },
+  { name: 'add_to_calendar', description: 'Put something on the calendar of the office: a visit, a meeting, a delivery, a block of time. Call it once, when the time is agreed.',
+    parameters: obj(['title', 'date', 'weekday', 'start', 'minutes'], { title: str('What it is, the way it should read on the calendar: "Technician visit, Northline".'), date: DATE, weekday: WEEKDAY, start: START,
+      minutes: { type: 'integer', description: 'How long it takes, in minutes. A window from 8 to 12 is 240. When nobody said how long, 30.' }, note: str('What helps on the day: the address, a ticket number, who comes.'),
+      overlap_ok: { type: 'boolean', description: 'True only when the time was reported as taken and the errand or the office itself wants it there anyway.' } }) },
+  { name: 'move_on_calendar', description: 'Move something you put on the calendar to another time.',
+    parameters: obj(['event', 'date', 'weekday', 'start'], { event: str('The id add_to_calendar gave.'), date: DATE, weekday: WEEKDAY, start: START, minutes: { type: 'integer', description: 'Only when the length changes too.' } }) },
+  { name: 'cancel_on_calendar', description: 'Take something you put on the calendar off it again.', parameters: obj(['event'], { event: str('The id add_to_calendar gave.') }) },
+]);
+export const mailTools = (biz) => (!biz.mail_from ? [] : [
+  { name: 'send_email', description: `Send one email for the office, from ${biz.mail_from}. Only when the errand says so or the person on the line asks for something in writing. Read the address back to them first.`,
+    parameters: obj(['to', 'subject', 'text'], { to: str('One email address, exactly as it was spelled.'), subject: str('A few plain words.'), text: str('The whole email, short, in the language of the call, signed with the name of the office. Only what the errand lets you say.') }) },
+]);
+export const OFFICE_NAMES = [...calTools({ cal_email: 'x' }), ...mailTools({ mail_from: 'x' })].map((t) => t.name);
+
+// what Envoy put on the calendar for this errand and is still ahead: the next call can move it or take it off
+export const eventsOf = (env, errandId, callId = '', at = new Date()) => all(env, "SELECT * FROM events WHERE errand_id = ? AND status = 'on' AND end_at > ? AND (practice = 0 OR call_id = ?) ORDER BY start_at LIMIT 10", errandId, at.toISOString(), callId);
+// the part of the instructions about them
+export const officeWords = (biz, events = []) => (biz.cal_email ? `
+THE CALENDAR OF THE OFFICE
+You can see which times are taken${biz.cal_feed ? '' : ' only for what you added yourself'}, and you can add, move and cancel. Before you agree to a time, check that day. When a time is agreed, add it at once, and tell the other side only what they need. Never say what else is on the calendar: only whether a time works. It is on the calendar only when the tool said so.${events.length ? `\nYou added these for this errand:\n${events.map((e) => `- ${e.id}: ${e.title}, ${sayWhen(new Date(e.start_at), biz.tz)}`).join('\n')}` : ''}
+` : '') + (biz.mail_from ? `
+EMAIL
+You can send an email from ${biz.mail_from}. Only when the errand says so or they ask for something in writing. Ask for the address, read it back letter by letter, then send. It holds only what you may say on the call. Say that it was sent only after send_email returned sent true.
+` : '');
+
+// ---- the calendar's feed
+const feeds = new Map(); // ponytail: kept per isolate for 60 s, so a change on the calendar is seen within a minute. Move to KV if feeds get slow or huge.
+export async function readFeed(url) {
+  const u = safeUrl(String(url || '').trim().replace(/^webcal:/i, 'https:'));
+  if (!u) return { error: 'That does not look like a calendar address.' };
+  let r; try { r = await fetch(u.href, { headers: { 'user-agent': 'Envoy/1.0' }, signal: AbortSignal.timeout(10000) }); } catch { return { error: 'The calendar did not answer.' }; }
+  if (!r.ok) return { error: `The calendar answered ${r.status}. Copy the address again.` };
+  const text = (await r.text()).slice(0, 4000000);
+  return text.includes('BEGIN:VCALENDAR') ? { text } : { error: 'That address is not a calendar feed. It should end in .ics.' };
+}
+// -> { busy: [{ start, end }], seen: the feed was read }. What was added in the last hour counts too: a feed is a little behind.
+async function busyOf(env, ctx, a, b) {
+  const { biz } = ctx, iso = (ms) => new Date(ms).toISOString();
+  const own = (await all(env, "SELECT id, start_at, end_at FROM events WHERE business_id = ? AND status = 'on' AND end_at > ? AND start_at < ? AND updated_at > ? AND (practice = 0 OR call_id = ?)", biz.id, iso(a), iso(b), biz.cal_feed ? iso(Date.now() - 3600000) : '', ctx.call ? ctx.call.id : ''))
+    .map((e) => ({ id: e.id, start: Date.parse(e.start_at), end: Date.parse(e.end_at) }));
+  if (!biz.cal_feed) return { busy: own, seen: false };
+  let hit = feeds.get(biz.cal_feed);
+  if (!hit || Date.now() - hit.at > 60000) {
+    const r = await readFeed(biz.cal_feed); if (r.error) return { busy: own, seen: false };
+    hit = { at: Date.now(), text: r.text }; feeds.set(biz.cal_feed, hit);
+  }
+  return { busy: [...own, ...busyFromIcs(hit.text, a, b, biz.tz)], seen: true };
+}
+// busy stretches as the office's clock shows them, joined where they touch
+function spans(busy, a, b, tz) {
+  const out = [];
+  for (const x of busy.map((y) => ({ start: Math.max(y.start, a), end: Math.min(y.end, b) })).filter((y) => y.end > y.start).sort((p, q) => p.start - q.start)) {
+    const last = out[out.length - 1]; if (last && x.start <= last.end) last.end = Math.max(last.end, x.end); else out.push({ ...x });
+  }
+  return out.map((x) => `${parts(new Date(x.start), tz).time} to ${x.end === b ? '24:00' : parts(new Date(x.end), tz).time}`);
+}
+
+// ---- connecting one. feed: given by hand, or found by itself when a Google calendar shows its busy times to everybody
+export async function connectCalendar(env, biz, address, feed) {
+  let url = String(feed || '').trim().replace(/^webcal:/i, 'https:'), r = {};
+  if (url) { r = await readFeed(url); if (r.error) return r; }
+  else { const g = `https://calendar.google.com/calendar/ical/${encodeURIComponent(address)}/public/basic.ics`; r = await readFeed(g); url = r.error ? '' : g; }
+  await run(env, 'UPDATE businesses SET cal_email = ?, cal_feed = ? WHERE id = ?', address, url, biz.id);
+  return { ok: true, sees_busy_times: Boolean(url) };
+}
+// the proof on the Settings page: what it sees in the next seven days
+export async function calendarProof(env, biz) {
+  if (!biz.cal_email || !biz.cal_feed) return null;
+  const a = Date.now(), r = await busyOf(env, { biz }, a, a + 7 * 86400000); return r.seen ? r.busy.length : null;
+}
+
+// ---- the tools
+const OFF = { reason: 'no_calendar', say: 'No calendar is connected. Note the time instead.' };
+const MISSING = { reason: 'unknown_event', say: 'There is no such thing on the calendar that you added. You can change only what you added yourself.' };
+const MAX_EVENTS = 12, MAX_MAILS = 3, MAX_MAILS_DAY = 30;
+const clean = (s, max) => String(s || '').replace(/\s*[\u2013\u2014]\s*/g, ', ').trim().slice(0, max);
+
+// a day, its weekday and a clock time -> { start, end } or what is wrong with them
+function when({ biz, now: at }, { date, weekday, start, minutes }) {
+  const t0 = (at || new Date()).getTime();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date)) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start || '')) return { reason: 'bad_time', say: 'Give the day as YYYY-MM-DD and the start as HH:MM.' };
+  if (dowOf(date) !== weekday) return { reason: 'wrong_weekday', say: `${date} is a ${sayWhen(new Date(`${date}T12:00:00Z`), 'UTC').split(',')[0]}. Work out the date again, and ask them when you are not sure.` };
+  const len = Math.round(+minutes) || 30; if (len < 5 || len > 1440) return { reason: 'bad_length', say: 'It takes between 5 minutes and a day.' };
+  const a = toUtc(`${date}T${start}`, biz.tz).getTime(), b = a + len * 60000;
+  if (b < t0) return { reason: 'in_the_past', say: 'That time is already over. Ask for another one.' };
+  if (a > t0 + 400 * 86400000) return { reason: 'too_far', say: 'That is more than a year away. Note it instead.' };
+  return { a, b, len };
+}
+// the invite that puts an event on the calendar as it stands now, or takes it off
+function send(env, ctx, e, word, cancel = false) {
+  const { biz, errand } = ctx, at = sayWhen(new Date(e.start_at), biz.tz);
+  return email(env, ctx, { to: biz.cal_email, subject: `${word}: ${e.title}, ${at}`, label: word, heading: e.title, paras: [at, ...(e.note ? [e.note] : []), `From the errand "${errand.title || errand.org}".`],
+    button: { label: 'Open the errand', url: `${env.BASE_URL}/b/${biz.id}/e/${errand.id}` },
+    calendar: invite({ uid: `${e.id}@${new URL(env.BASE_URL).hostname}`, seq: e.seq, cancel, start: Date.parse(e.start_at), end: Date.parse(e.end_at), title: e.title, about: `${e.note ? `${e.note}\n` : ''}Added by ${biz.rep_name}, the Envoy of ${biz.name}.`, organizer: { name: 'Envoy', email: from(env) }, to: biz.cal_email }) });
+}
+const taken = (r, a, b, but) => r.busy.filter((x) => !(but && x.id === but) && x.start < b && x.end > a);
+const mine = (env, ctx, id) => one(env, "SELECT * FROM events WHERE id = ? AND errand_id = ? AND status = 'on' AND (practice = 0 OR call_id = ?)", String(id || ''), ctx.errand.id, ctx.call.id);
+
+export const OFFICE_RUN = {
+  async check_calendar(env, ctx, { date }) {
+    const { biz } = ctx; if (!biz.cal_email) return { looked: false, ...OFF };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date))) return { looked: false, reason: 'bad_time', say: 'Give the day as YYYY-MM-DD.' };
+    const a = toUtc(`${date}T00:00`, biz.tz).getTime(), b = toUtc(`${addDays(date, 1)}T00:00`, biz.tz).getTime(), r = await busyOf(env, ctx, a, b);
+    if (!r.seen) return { looked: false, reason: 'cannot_see', say: 'The calendar can not be read now, so go by what the errand says. A time it allows is fine: agree to it and add it.' };
+    return { looked: true, date, weekday: dowOf(date), taken: spans(r.busy, a, b, biz.tz), say: 'Every other time of that day is free. Say only whether a time works, never what else is there.' };
+  },
+
+  async add_to_calendar(env, ctx, args) {
+    const { biz, errand, call } = ctx; if (!biz.cal_email) return { added: false, ...OFF };
+    const title = clean(args.title, 120), note = clean(args.note, 600); if (title.length < 2) return { added: false, reason: 'no_title', say: 'Say what it is.' };
+    const t = when(ctx, args); if (t.reason) return { added: false, ...t };
+    const start_at = new Date(t.a).toISOString(), end_at = new Date(t.b).toISOString(), said = { when: sayWhen(new Date(t.a), biz.tz), minutes: t.len };
+    const again = await one(env, "SELECT id FROM events WHERE errand_id = ? AND status = 'on' AND title = ? AND start_at = ? AND (practice = 0 OR call_id = ?)", errand.id, title, start_at, call.id);
+    if (again) return { added: true, event: again.id, ...said, already: true }; // asked twice, added once
+    if ((await one(env, 'SELECT COUNT(*) n FROM events WHERE call_id = ?', call.id)).n >= MAX_EVENTS) return { added: false, reason: 'too_many', say: 'That is enough for one call. Note the rest.' };
+    const r = await busyOf(env, ctx, t.a, t.b), clash = taken(r, t.a, t.b);
+    if (clash.length && args.overlap_ok !== true) return { added: false, reason: 'taken', taken: spans(clash, t.a, t.b, biz.tz), say: 'That time is taken. Agree on another one, or add it with overlap_ok when the office itself wants it there anyway.' };
+    const e = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 10), title, note, start_at, end_at, seq: 0 };
+    const m = await send(env, ctx, e, 'On your calendar');
+    if (m.error) return { added: false, reason: 'not_sent', say: 'The calendar did not take it. Note the time instead.' };
+    await run(env, 'INSERT INTO events (id, business_id, errand_id, call_id, title, note, start_at, end_at, practice, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)', e.id, biz.id, errand.id, call.id, title, note, start_at, end_at, ctx.dry ? 1 : 0, now());
+    return { added: true, event: e.id, ...said, ...(clash.length ? { overlaps: spans(clash, t.a, t.b, biz.tz) } : {}), ...(r.seen ? {} : { not_checked: 'what else is at that time could not be seen' }) };
+  },
+
+  async move_on_calendar(env, ctx, args) {
+    const { biz } = ctx; if (!biz.cal_email) return { moved: false, ...OFF };
+    const e = await mine(env, ctx, args.event); if (!e) return { moved: false, ...MISSING };
+    const t = when(ctx, { ...args, minutes: args.minutes || Math.round((Date.parse(e.end_at) - Date.parse(e.start_at)) / 60000) }); if (t.reason) return { moved: false, ...t };
+    const clash = taken(await busyOf(env, ctx, t.a, t.b), t.a, t.b, e.id).filter((x) => x.id || x.start !== Date.parse(e.start_at) || x.end !== Date.parse(e.end_at)); // where it stood until now does not count
+    if (clash.length) return { moved: false, reason: 'taken', taken: spans(clash, t.a, t.b, biz.tz), say: 'That time is taken. Agree on another one.' };
+    Object.assign(e, { start_at: new Date(t.a).toISOString(), end_at: new Date(t.b).toISOString(), seq: e.seq + 1 });
+    const m = await send(env, ctx, e, 'Moved'); if (m.error) return { moved: false, reason: 'not_sent', say: 'The calendar did not take it. Note the new time instead.' };
+    await run(env, 'UPDATE events SET start_at = ?, end_at = ?, seq = ?, updated_at = ? WHERE id = ?', e.start_at, e.end_at, e.seq, now(), e.id);
+    return { moved: true, event: e.id, when: sayWhen(new Date(t.a), biz.tz), minutes: t.len };
+  },
+
+  async cancel_on_calendar(env, ctx, { event }) {
+    const { biz } = ctx; if (!biz.cal_email) return { canceled: false, ...OFF };
+    const e = await mine(env, ctx, event); if (!e) return { canceled: false, ...MISSING };
+    e.seq += 1; const m = await send(env, ctx, e, 'Taken off your calendar', true); if (m.error) return { canceled: false, reason: 'not_sent', say: 'The calendar did not take it. Note that it is off.' };
+    await run(env, "UPDATE events SET status = 'canceled', seq = ?, updated_at = ? WHERE id = ?", e.seq, now(), e.id);
+    return { canceled: true, event: e.id, title: e.title };
+  },
+
+  // from the office's own address, with a copy to it: their Sent folder does not know about this email
+  async send_email(env, ctx, { to, subject, text }) {
+    const { biz, call } = ctx; if (!biz.mail_from) return { sent: false, reason: 'no_email', say: 'You can not send email. Say the office will send it, and note the address.' };
+    to = String(to || '').trim().toLowerCase(); subject = clean(subject, 160).replace(/[\r\n]+/g, ' '); text = clean(text, 4000);
+    if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[a-z]{2,}$/.test(to) || to.length > 200) return { sent: false, reason: 'bad_address', say: 'That is not one email address. Ask them to spell it.' };
+    if (!subject || text.length < 10) return { sent: false, reason: 'empty', say: 'Give the subject and the whole text.' };
+    const sent = async (where, ...b) => (await one(env, `SELECT COUNT(*) n FROM turns t JOIN calls c ON c.id = t.call_id WHERE t.role = 'tool' AND t.text = 'send_email' AND t.data LIKE '%"sent":true%' AND ${where}`, ...b)).n;
+    if (await sent('c.id = ?', call.id) >= MAX_MAILS || await sent("c.business_id = ? AND c.channel = 'phone' AND t.at > ?", biz.id, new Date(Date.now() - 86400000).toISOString()) >= MAX_MAILS_DAY) return { sent: false, reason: 'too_many', say: 'That is enough email for now. Note what is still to be sent.' };
+    const m = await email(env, ctx, { as: { email: biz.mail_from, name: biz.name }, to, copy: biz.mail_from, subject, heading: '', paras: text.split(/\n{2,}/), letter: true });
+    if (m.error) return { sent: false, reason: 'not_sent', say: 'The email did not go out. Note the address and say the office will send it.' };
+    return { sent: true, to, ...(ctx.dry ? { practice: true } : {}) };
+  },
+};

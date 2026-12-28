@@ -14,7 +14,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 4. **The OpenAI key and the phone line's password are theirs to type.** Never ask for them in the chat, never print `.key`. Run by you,
    the installer skips them: tell them to run `npm run setup -- --openai` (and later `-- --phone`) in their own terminal.
 5. The app opens in their browser: the office, the email, the first errand, then they talk to it.
-6. Then `npm run test:text`: 18 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
+6. Then `npm run test:text`: 20 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
 
 **If the person says "connect my phone" or "call it through my phone"** (the prompts on the `/phone` page say the same)
 1. `cd phone`, then `npm install` the first time, then `npm run connect`. It prints one line per check. A cross tells you what the person
@@ -27,7 +27,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 |---|---|
 | `/start` | Login with the install key (`npm run setup -- --login` opens it with the key after the #). That person is the operator and sees every office |
 | `/signin` | An office's owner (named by the operator in Settings, Email) gets a link by email and sees only their office |
-| `/app` | Opens the office. An install is one office unless its operator adds more (Settings, Your office): only then is it a list, and the office's name in the header leads to it. The text suite's demo offices (ids `demo-...`) are fixtures and show in no list; they open by their address. The menu: Errands, Actions, Settings (Setup's name once the three steps are done: office, email, phone line, voice). Talking to it lives under Settings, Voice, never on an errand; the header also says whether a phone is connected. `/b/<id>`: the errands. `/b/<id>/e/<errand>`: one errand with its Call button and its past phone calls: each opens to its result, what was done with it, the transcript and the log of actions side by side |
+| `/app` | Opens the office. An install is one office unless its operator adds more (Settings, Your office): only then is it a list, and the office's name in the header leads to it. The text suite's demo offices (ids `demo-...`) are fixtures and show in no list; they open by their address. The menu: Errands, Actions, Settings (Setup's name once the three steps are done: office, email, phone line, voice, calendar and sending). Talking to it lives under Settings, Voice, never on an errand; the header also says whether a phone is connected. `/b/<id>`: the errands. `/b/<id>/e/<errand>`: one errand with its Call button and its past phone calls: each opens to its result, what was done with it, the transcript and the log of actions side by side |
 | `POST /api/b/<id>/e/<errand>/chat` | One typed line of the other side: `{ text, call_id? }` in, `{ call_id, reply, tools, over }` out. Header `x-envoy-key: <install key>` |
 | `POST /b/<id>/e/<errand>/call` | Places the real call: through the office's own phone when one is connected (it waits for that phone), otherwise through the SIP trunk (`npm run setup -- --phone`) |
 | `POST /api/b/<id>/line/code` | The operator makes an office's line code (the button "Connect a phone" in Settings does the same, as a square to scan). Shown once. The Phone Line app on the phone sends its secret half as `x-envoy-line`: that opens this office's `POST /line/hello`, `/line/bye` (the phone disconnects itself: the code stops), `/line/next` (the call that waits for it, handed out once) and the voice doors of that call, and nothing else |
@@ -39,6 +39,9 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   `src/calls/call-session.js` follows one phone call.
 - `src/lib/connect.js` (the same file in AI Rep and in Envoy): the trail of what a call did (`record`), every email a call causes (`email`),
   connected actions (`connectPrompt`, `parseSpec`, `runAction`) and workflows (`fire`). `src/pages/actions.js` is its page.
+- `src/lib/office.js` is the office's calendar and email as tools (`OFFICE_RUN`), read and written with no login: the iCal feed for busy
+  times, a calendar invite to add, move and cancel (`ics.js`). Invites come from Envoy's own address: a calendar ignores an invite from
+  its owner. `npm run check` proves its rules. The doors for a program: `actionsApi` and `/api/b/<id>/office` in `src/index.js`.
 - `src/gateways/` one outside service each, no reasoning: `openai.js` (`dial` places a call), `mailer.js`.
 - `wrangler.json` is the template. `deploy.json` is this install, written by `scripts/setup.mjs`, never in git. `.key` holds the install
   key, the OpenAI key and the SIP trunk, never in git.
