@@ -39,7 +39,7 @@ export async function seal(env, text) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   return `${b64(iv)}.${b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(env), enc.encode(text))))}`;
 }
-async function unseal(env, sealed) {
+export async function unseal(env, sealed) {
   try { const [iv, ct] = String(sealed).split('.'); return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await keyOf(env), unb64(ct))); } catch { return ''; }
 }
 
@@ -71,7 +71,7 @@ function findJson(text) {
 const s = (v, n) => String(v ?? '').trim().slice(0, n);
 // -> { actions: [{ name, title, system, description, spec }] } or { error } in words the owner can pass back to their assistant
 export function parseSpec(text, { taken = [] } = {}) {
-  const j = findJson(text);
+  const j = text && typeof text === 'object' ? text : findJson(text); // a program sends the JSON itself, a person pastes a text with it inside
   if (!j) return { error: 'That is not valid JSON. Ask your assistant to give its answer again as one JSON object in a code block, with no comments in it.' };
   const list = Array.isArray(j) ? j : Array.isArray(j.actions) ? j.actions : [j];
   if (!list.length || list.length > 6) return { error: 'The answer should hold between one and six actions.' };

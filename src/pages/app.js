@@ -2,6 +2,7 @@
 // brief), the form for a new errand, and the list of offices for somebody who has several (operators see all).
 import { esc, shell, pill } from '../lib/ui.js';
 import { WAITING } from '../lib/agent.js';
+import { parts } from '../lib/time.js';
 import { liveScript, chip } from './try.js';
 import { fxHtml } from './actions.js';
 
@@ -65,18 +66,29 @@ ${c.outcome ? `<div class="sech" style="margin-top:22px">What was done with it</
 <div><div class="sech">Log and actions</div>${log}</div></div></div></details>`;
 }
 
-export function overviewPage({ user, biz, errands, asks, msg, line }) {
+// a moment as a date and time field wants it, on the office's clock
+const local = (iso, tz) => { if (!iso) return ''; const p = parts(new Date(iso), tz); return `${p.date}T${p.time}`; };
+// one suggestion, with the point where a person confirms it. What it says can be changed before the yes
+const suggestion = (n, biz) => { const act = `/b/${biz.id}/next/${n.id}`, no = `<button class="ghost" formaction="${act}/no" formnovalidate>Dismiss</button>`;
+  return `<div class="card next"><div class="row spread"><span class="t" dir="auto">${esc(n.title)}</span>${pill(n.kind === 'task' ? 'For you to do' : 'A call', n.kind === 'task' ? 'warm' : '')}</div>
+<p class="small muted" style="margin:6px 0 0" dir="auto">${esc(n.why)}${n.from_title ? ` <span>From <a href="/b/${biz.id}/e/${esc(n.errand_id)}">${esc(n.from_title)}</a>.</span>` : ''}</p>
+<form method="post" action="${act}/yes" style="margin:0">${n.kind === 'task' ? `<div class="row" style="margin-top:14px"><button>Done</button>${no}</div>` : `<label>What to ask</label><textarea name="goal" rows="2" required maxlength="1500" dir="auto" style="min-height:0">${esc(n.goal)}</textarea>
+<div class="two"><div><label>Their number</label><input type="tel" name="number" value="${esc(n.number)}" maxlength="40" placeholder="+1 800 555 0199"></div><div><label>When <span class="muted">empty: when you press Call</span></label><input type="datetime-local" name="at" value="${local(n.at, biz.tz)}"></div></div>
+<div class="row" style="margin-top:14px"><button>Yes, call ${esc(n.org || 'them')}</button>${no}<span class="small muted">Nobody is called without your yes.</span></div>`}</form></div>`; };
+
+export function overviewPage({ user, biz, errands, asks, msg, bad, line, next = [] }) {
   const wait = errands.filter((e) => e.status === 'needs_you');
   const body = `<div class="row spread"><div><h1>${esc(biz.name || 'Your office')}</h1><div class="row" style="margin-top:8px">${pill(`Reports to ${biz.results_to || 'nobody yet'}`, biz.results_to ? 'good' : 'warm')}${line ? pill('Phone line connected', 'good') : pill('No phone line yet: rehearsals only', 'warm')}</div></div>
 <a class="btn" href="/b/${biz.id}/new">New errand</a></div>
-${msg ? `<div class="note ok">${esc(msg)}</div>` : ''}
+${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 ${biz.step <= 3 ? `<div class="note warm">Setup is not finished. <a href="/b/${biz.id}/setup?step=${biz.step}">Continue where you stopped</a></div>` : ''}
-<div class="stats"><div class="stat"><span class="micro">Errands</span><b>${errands.length}</b></div><div class="stat"><span class="micro">Waiting for you</span><b>${wait.length + asks.length}</b></div><div class="stat"><span class="micro">Complete</span><b>${errands.filter((e) => e.status === 'done').length}</b></div></div>
+<div class="stats"><div class="stat"><span class="micro">Errands</span><b>${errands.length}</b></div><div class="stat"><span class="micro">Waiting for you</span><b>${wait.length + asks.length + next.length}</b></div><div class="stat"><span class="micro">Complete</span><b>${errands.filter((e) => e.status === 'done').length}</b></div></div>
+${next.length ? `<div class="sech" id="suggested">Suggested next. Your yes makes it happen</div>${next.map((n) => suggestion(n, biz)).join('')}` : ''}
 ${asks.length || wait.length ? `<div class="sech">Waiting for you</div>
 ${asks.map((a) => `<div class="ask"><span class="micro">${esc(a.title || a.org)} · they asked for something that is not in the errand</span><b style="display:block;margin-top:4px">${esc(a.question)}</b><form method="post" action="/b/${biz.id}/e/${a.errand_id}/answer"><input type="hidden" name="ask_id" value="${a.id}"><input type="hidden" name="back" value="home"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy has it on the next call."><button>Answer</button></form></div>`).join('')}
 ${wait.map((e) => `<a class="card" style="display:block;text-decoration:none" href="/b/${biz.id}/e/${e.id}"><div class="row spread"><span class="t">${esc(e.title || e.org)}</span>${status(e.status)}</div><p style="margin:8px 0 0">${esc(e.next_step || e.summary)}</p></a>`).join('')}` : ''}
 <div class="sech">Errands</div>
-${errands.length ? errands.map((e) => `<a class="card" style="display:block;text-decoration:none" href="/b/${biz.id}/e/${e.id}"><div class="row spread"><span><span class="t">${esc(e.title || e.org)}</span> <span class="small muted">${esc(e.org)}${e.number ? ` · ${esc(e.number)}` : ''}</span></span><span class="row"><span class="small muted">${esc(short(e.updated_at, biz.tz))}</span>${status(e.status)}</span></div>${e.summary ? `<p class="small muted" style="margin:8px 0 0">${esc(e.summary.slice(0, 200))}${e.summary.length > 200 ? '…' : ''}</p>` : ''}</a>`).join('') : `<div class="none">No errands yet. <a href="/b/${biz.id}/new">Write the first one</a>: who to call, what to get done, what to bring back.</div>`}`;
+${errands.length ? errands.map((e) => `<a class="card" style="display:block;text-decoration:none" href="/b/${biz.id}/e/${e.id}"><div class="row spread"><span><span class="t">${esc(e.title || e.org)}</span> <span class="small muted">${esc(e.org)}${e.number ? ` · ${esc(e.number)}` : ''}</span></span><span class="row"><span class="small muted">${esc(short(e.updated_at, biz.tz))}</span>${e.call_at ? pill(`Calls ${short(e.call_at, biz.tz)}`, 'good') : status(e.status)}</span></div>${e.summary ? `<p class="small muted" style="margin:8px 0 0">${esc(e.summary.slice(0, 200))}${e.summary.length > 200 ? '…' : ''}</p>` : ''}</a>`).join('') : `<div class="none">No errands yet. <a href="/b/${biz.id}/new">Write the first one</a>: who to call, what to get done, what to bring back.</div>`}`;
   return shell({ title: biz.name || 'Errands', user, biz, on: 'Errands', body });
 }
 
@@ -98,10 +110,12 @@ export function errandPage({ user, biz, errand, calls, turns, trail, notes, asks
   const call = !line ? `<button disabled>Call ${org}</button><span class="small muted">No phone is connected. <a href="/b/${biz.id}/setup?step=3">Connect one in Settings</a>, then this button calls.</span>`
     : !errand.number ? `<button disabled>Call ${org}</button><span class="small muted">Add their number to the errand first.</span>`
       : `<form method="post" action="${home}/call" style="margin:0" onsubmit="return confirm('Call ${org.replace(/'/g, '')} at ${esc(errand.number)} now?')"><button>${past.length ? 'Call again' : `Call ${org} now`}</button></form><span class="small muted">One call, up to ${errand.max_wait} minutes with the hold.</span>`;
+  const later = !errand.number || live ? '' : errand.call_at ? `<div class="note ok" style="margin:14px 0 0"><div class="row spread"><span>Envoy calls ${org} by itself: <b>${esc(short(errand.call_at, biz.tz))}</b></span><form method="post" action="${home}/later" style="margin:0"><input type="hidden" name="do" value="off"><button class="ghost">Do not call</button></form></div></div>`
+    : `<form method="post" action="${home}/later" class="row" style="margin:12px 0 0"><span class="small muted">Or later, by itself:</span><input type="datetime-local" name="at" required aria-label="When to call" style="width:auto"><button class="ghost">Set the time</button></form>`;
   const body = `<div class="row spread"><div><h1>${esc(errand.title || errand.org)}</h1><div class="row" style="margin-top:8px">${status(shown)}<span>${org}</span>${errand.number ? `<span class="small muted">${esc(errand.number)}</span>` : pill('No number yet', 'warm')}</div></div></div>
 ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
 ${live ? `<div class="sech">The call, as it happens</div><div class="card" id="live" data-biz="${esc(biz.id)}" data-errand="${esc(errand.id)}" data-call="${esc(live.id)}"><div class="row spread"><span class="micro">${esc(biz.rep_name)} is on the phone with ${org}</span><span class="pill warm" id="livestate">Dialing</span></div><div class="chat" id="livechat" aria-live="polite"></div>
-<div class="ask" id="liveask" style="display:none"><span class="micro">They asked for something that is not in the errand</span><b style="display:block;margin-top:4px"></b><form><input type="hidden" name="ask_id"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy waits about a minute."><button>Answer</button></form></div></div>` : `<div class="row" style="margin:18px 0 0">${call}</div>`}
+<div class="ask" id="liveask" style="display:none"><span class="micro">They asked for something that is not in the errand</span><b style="display:block;margin-top:4px"></b><form><input type="hidden" name="ask_id"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy waits about a minute."><button>Answer</button></form></div></div>` : `<div class="row" style="margin:18px 0 0">${call}</div>${later}`}
 ${!live && open.length ? `<div class="sech">They asked, the errand did not say</div>${open.map((a) => `<div class="ask"><b>${esc(a.question)}</b><form method="post" action="${home}/answer"><input type="hidden" name="ask_id" value="${a.id}"><input type="text" name="answer" required maxlength="600" placeholder="Your answer. Envoy has it on the next call."><button>Answer</button></form></div>`).join('')}` : ''}
 <div class="sech">Past calls</div>
 ${past.length ? past.map((c, i) => pastCall(c, { biz, errand, turns: by.get(c.id) || [], trail: fx.get(c.id) || [], notes: nby.get(c.id) || [], open: !live && i === 0 })).join('') : `<div class="none">${live ? 'This is the first one.' : 'Not called yet.'}</div>`}

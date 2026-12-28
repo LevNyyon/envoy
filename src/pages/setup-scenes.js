@@ -47,6 +47,15 @@ export const scenes = (biz, { operator = true, done = false } = {}) => {
       ['put', 'chat', dana + hello], ['say', `What was said and what ${rep} did stay here`],
       ['wait', 2600],
     ],
+    openai: [
+      ['show', `<p class="l" style="margin-top:0">platform.openai.com</p><h5>API keys</h5>${btn('new', 'Create new secret key')}`, 'At OpenAI, open API keys', 'pc'],
+      ['click', 'new', 'Press Create new secret key'],
+      ['add', '<div class="in">sk-••••••••••••••4kQa</div>', 'Copy the key it shows'], ['wait', 1500],
+      ['show', page('OpenAI', field('key', 'Paste the new key here', '', 'sk-...') + btn('go', 'Try it and save')), 'Back here, paste it'],
+      ['type', 'key', '••••••••••••••••', 'Paste the new key'],
+      ['click', 'go', 'Press Try it and save'],
+      ['add', ok('Saved. The new key works.'), 'Every call uses it from now on'], ['wait', 2600],
+    ],
     calendar: [
       ['show', page('Your calendar', field('cal', 'Write the address of your calendar', '', 'you@yourcompany.com') + field('feed', 'Paste its iCal address', '', 'https://...') + btn('con', 'Connect')), 'Write the address of your calendar', 'pc'],
       ['type', 'cal', 'office@yourcompany.com', 'Write the address of your calendar'],

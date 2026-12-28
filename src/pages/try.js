@@ -18,6 +18,7 @@ export function chip(name, args, r) {
   if (name === 'move_on_calendar') return r.moved ? { ok: true, text: 'moved · ' + r.when } : { ok: false, text: 'not moved · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'cancel_on_calendar') return r.canceled ? { ok: true, text: 'taken off the calendar · ' + r.title } : { ok: false, text: 'not taken off · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'send_email') return r.sent ? { ok: true, text: 'emailed ' + r.to + ' · ' + args.subject } : { ok: false, text: 'no email sent · ' + String(r.reason).replace(/_/g, ' ') };
+  if (name === 'suggest_follow_up') return r.suggested ? { ok: true, text: 'suggested · ' + args.title + (r.when ? ' · ' + r.when : '') } : { ok: false, text: 'nothing suggested · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'finish') return r.finished ? { ok: true, text: 'finished · ' + String(r.outcome).replace(/_/g, ' ') } : { ok: false, text: 'not finished yet' + (r.missing ? ' · missing: ' + r.missing.join(', ') : '') };
   return { ok: false, text: name };
 }

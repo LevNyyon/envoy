@@ -6,8 +6,11 @@
 //   dial    { session, destination, trunk }   place a phone call through a SIP trunk: -> { session_id }. Sending it twice calls twice.
 //   hangup  { session_id }                    end a phone call
 //   attach  { session_id }                    open the sideband WebSocket of a call: events in, commands out
+//   check   { model, models, key? }           does this key work: which of the models it may use, whether the account has credit, and the
+//                                             tokens a minute it has left. One tiny answer is asked for. key: one that is not in use yet
 // attach returns the live socket itself ({ socket }); every other op is JSON in and out.
 // The API key never leaves the server. OPENAI_API_HOST selects the region (api.openai.com or eu.api.openai.com).
+import { openaiKey } from '../lib/keys.js';
 const host = (env) => env.OPENAI_API_HOST || 'api.openai.com';
 
 async function post(env, path, body, extraHeaders = {}) {
@@ -48,6 +51,15 @@ const OPS = {
       clearTimeout(timer);
     }
   },
+  async check(env, { model, models = [] }) {
+    const h = { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' }, signal = AbortSignal.timeout(15000);
+    const list = await fetch(`https://${host(env)}/v1/models`, { headers: h, signal });
+    if (list.status === 401) return { error: 'OpenAI does not know this key.', reason: 'key' };
+    const ids = new Set(((await list.json().catch(() => ({}))).data || []).map((m) => m.id));
+    const r = await fetch(`https://${host(env)}/v1/responses`, { method: 'POST', headers: h, signal, body: JSON.stringify({ model, input: 'hi', max_output_tokens: 16 }) });
+    const n = (k) => { const v = r.headers.get(`x-ratelimit-${k}`); return v == null ? null : +v; }, body = r.ok ? null : await r.json().catch(() => ({})), code = (body && body.error && body.error.code) || '';
+    return { ok: r.ok, credit: code !== 'insufficient_quota', missing: ids.size ? models.filter((m) => !ids.has(m)) : [], tokens_left: n('remaining-tokens'), tokens_limit: n('limit-tokens'), ...(r.ok ? {} : { reason: code || `HTTP ${r.status}` }) };
+  },
   async webrtc(env, { sdp, session }) {
     if (!sdp) return { error: 'openai: sdp is required' };
     const r = await post(env, '/v1/live/sessions', { session, transport: { type: 'webrtc', sdp } });
@@ -81,6 +93,7 @@ export default {
   service: 'OpenAI (voice sessions, phone calls, Responses API)',
 
   async call(env, { op = 'webrtc', ...input } = {}) {
+    env = Object.create(env, { OPENAI_API_KEY: { value: input.key || await openaiKey(env) } }); // the operator's own from Settings, or the installer's
     if (!env.OPENAI_API_KEY) return { error: 'openai: OPENAI_API_KEY is not set' };
     if (!OPS[op]) return { error: `openai: unknown op ${op}` };
     try {

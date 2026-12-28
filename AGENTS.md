@@ -14,7 +14,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 4. **The OpenAI key and the phone line's password are theirs to type.** Never ask for them in the chat, never print `.key`. Run by you,
    the installer skips them: tell them to run `npm run setup -- --openai` (and later `-- --phone`) in their own terminal.
 5. The app opens in their browser: the office, the email, the first errand, then they talk to it.
-6. Then `npm run test:text`: 20 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
+6. Then `npm run test:text`: 21 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
 
 **If the person says "connect my phone" or "call it through my phone"** (the prompts on the `/phone` page say the same)
 1. `cd phone`, then `npm install` the first time, then `npm run connect`. It prints one line per check. A cross tells you what the person
@@ -42,6 +42,9 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 - `src/lib/office.js` is the office's calendar and email as tools (`OFFICE_RUN`), read and written with no login: the iCal feed for busy
   times, a calendar invite to add, move and cancel (`ics.js`). Invites come from Envoy's own address: a calendar ignores an invite from
   its owner. `npm run check` proves its rules. The doors for a program: `actionsApi` and `/api/b/<id>/office` in `src/index.js`.
+- `src/lib/followups.js` is what is next: a call (`suggest_follow_up`) or a program (`/api/b/<id>/next`) suggests, a person says yes in the
+  app, never a key. A yes makes an errand with `call_at`; `dueCalls` in `src/index.js` runs every minute (the cron) and makes it.
+- `src/lib/keys.js` is the OpenAI key: the operator's from Settings, otherwise the installer's. The gateway asks it on every call.
 - `src/gateways/` one outside service each, no reasoning: `openai.js` (`dial` places a call), `mailer.js`.
 - `wrangler.json` is the template. `deploy.json` is this install, written by `scripts/setup.mjs`, never in git. `.key` holds the install
   key, the OpenAI key and the SIP trunk, never in git.
@@ -51,6 +54,9 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   Never give one channel its own prompt or tool code: the text suite would stop proving the phone.
 - **The tools enforce, the prompt asks.** A rule that matters lives in `RUN`: keys are only keys, a call is "done" only when every item
   of the errand's "bring back" list is noted, a question the errand does not answer goes to the owner, a voicemail needs its message.
+- **The voice has its own instructions** (`live` in `buildPrompts`), about how it sounds and takes turns, in the shape of OpenAI's guide for
+  the model. The procedure and the tools are the backend's (`brain`). Do not paste rules from one into the other: a long rule list makes
+  it talk like a form. It takes notes in silence and never says what it is doing. Hear a change before you ship it.
 - **A tool is code.** It checks its input, does one job and answers with what happened: never a model call inside `RUN`. The model behind
   the voice only picks the tool and fills in its input (the voice model hands work over, it cannot call code itself).
 - **Every tool a call used is in its log**, on the errand's page, by its own name with what went in and what came back (`pastCall` in

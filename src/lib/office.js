@@ -94,7 +94,7 @@ const MAX_EVENTS = 12, MAX_MAILS = 3, MAX_MAILS_DAY = 30;
 const clean = (s, max) => String(s || '').replace(/\s*[\u2013\u2014]\s*/g, ', ').trim().slice(0, max);
 
 // a day, its weekday and a clock time -> { start, end } or what is wrong with them
-function when({ biz, now: at }, { date, weekday, start, minutes }) {
+export function when({ biz, now: at }, { date, weekday, start, minutes }) {
   const t0 = (at || new Date()).getTime();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date)) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start || '')) return { reason: 'bad_time', say: 'Give the day as YYYY-MM-DD and the start as HH:MM.' };
   if (dowOf(date) !== weekday) return { reason: 'wrong_weekday', say: `${date} is a ${sayWhen(new Date(`${date}T12:00:00Z`), 'UTC').split(',')[0]}. Work out the date again, and ask them when you are not sure.` };
@@ -166,6 +166,12 @@ export const OFFICE_RUN = {
     to = String(to || '').trim().toLowerCase(); subject = clean(subject, 160).replace(/[\r\n]+/g, ' '); text = clean(text, 4000);
     if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[a-z]{2,}$/.test(to) || to.length > 200) return { sent: false, reason: 'bad_address', say: 'That is not one email address. Ask them to spell it.' };
     if (!subject || text.length < 10) return { sent: false, reason: 'empty', say: 'Give the subject and the whole text.' };
+    // an address heard on a call is read back first: the first try is held, and goes once they answered. One the errand gives is known
+    if (!String(ctx.errand.details).toLowerCase().includes(to)) {
+      const bare = (s) => String(s).toLowerCase().replace(/\b(dot|at|dash|hyphen|underscore)\b/g, '').replace(/[^a-z0-9]/g, ''), said = (await all(env, "SELECT id, text FROM turns WHERE call_id = ? AND role = 'envoy' ORDER BY id", call.id)).find((t) => bare(t.text).includes(bare(to)));
+      const held = said || await one(env, `SELECT id FROM turns WHERE call_id = ? AND role = 'tool' AND text = 'send_email' AND data LIKE '%"read_it_back"%' AND data LIKE ? ORDER BY id LIMIT 1`, call.id, `%"to":"${to}"%`);
+      if (!held || !(await one(env, "SELECT id FROM turns WHERE call_id = ? AND role = 'line' AND id > ?", call.id, held.id))) return { sent: false, to, reason: 'read_it_back', say: 'Not sent yet. Read the address back letter by letter and wait for their yes. Then call send_email again.' };
+    }
     const sent = async (where, ...b) => (await one(env, `SELECT COUNT(*) n FROM turns t JOIN calls c ON c.id = t.call_id WHERE t.role = 'tool' AND t.text = 'send_email' AND t.data LIKE '%"sent":true%' AND ${where}`, ...b)).n;
     if (await sent('c.id = ?', call.id) >= MAX_MAILS || await sent("c.business_id = ? AND c.channel = 'phone' AND t.at > ?", biz.id, new Date(Date.now() - 86400000).toISOString()) >= MAX_MAILS_DAY) return { sent: false, reason: 'too_many', say: 'That is enough email for now. Note what is still to be sent.' };
     const m = await email(env, ctx, { as: { email: biz.mail_from, name: biz.name }, to, copy: biz.mail_from, subject, heading: '', paras: text.split(/\n{2,}/), letter: true });

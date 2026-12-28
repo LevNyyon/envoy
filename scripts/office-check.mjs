@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { OFFICE_RUN as T, connectCalendar } from '../src/lib/office.js';
 import { runTool, resultsTo } from '../src/lib/agent.js';
+import { openFollowUps, sayYes } from '../src/lib/followups.js';
+import { openaiKey, setOpenaiKey, keyState } from '../src/lib/keys.js';
 import { toUtc, addDays, dowOf, parts } from '../src/lib/time.js';
 
 const dir = new URL('../migrations/', import.meta.url), sql = new DatabaseSync(':memory:');
@@ -52,10 +54,16 @@ assert.equal((await T.cancel_on_calendar(env, ctx(), { event: p.event })).reason
 
 sql.exec("UPDATE businesses SET mail_from = 'me@example.com'"); const mail = { to: 'Kim@Northline.com', subject: 'Our address', text: 'Hello Kim,\n\nThe address is 88 Canal Road.' };
 assert.equal((await T.send_email(env, ctx(), { ...mail, to: 'a@b.com, c@d.com' })).reason, 'bad_address');
+const put = (role, text) => sql.prepare('INSERT INTO turns (call_id, role, text, at) VALUES (?,?,?,?)').run('c1', role, text, new Date().toISOString());
+assert.equal((await runTool(env, ctx(), 'send_email', mail)).reason, 'read_it_back'); assert.equal((await runTool(env, ctx(), 'send_email', mail)).reason, 'read_it_back'); assert.equal(sent.length, 3); // held until they answered
+put('line', 'Yes, that is right.');
+put('envoy', 'So that is p-a-t dot lee at northline dot com, right?'); assert.equal((await runTool(env, ctx(), 'send_email', { ...mail, to: 'pat.lee@northline.com' })).reason, 'read_it_back');
+put('line', 'Yes.'); assert.ok((await T.send_email(env, ctx({ dry: true }), { ...mail, to: 'pat.lee@northline.com' })).sent); // read back in its own words, and they answered
 for (let i = 0; i < 3; i++) assert.ok((await runTool(env, ctx(), 'send_email', mail)).sent);
 assert.equal((await runTool(env, ctx(), 'send_email', mail)).reason, 'too_many');
 assert.deepEqual([sent[3].from.email, sent[3].to, sent[3].bcc, sent.length], ['me@example.com', 'kim@northline.com', 'me@example.com', 6]);
-sql.exec("UPDATE businesses SET mail_from = 'me@gmail.com'; DELETE FROM turns"); await T.send_email(env, ctx(), mail);
+sql.exec("UPDATE businesses SET mail_from = 'me@gmail.com'; DELETE FROM turns; UPDATE errands SET details = 'Send it to Kim@northline.com' WHERE id = 'e1'"); // the errand gives the address: no reading back
+ await T.send_email(env, ctx(), mail);
 assert.deepEqual([sent[6].from.email, sent[6].replyTo], ['envoy@example.com', 'me@gmail.com']); // another domain: from Envoy, the answers to them
 
 assert.deepEqual(await connectCalendar(env, ctx().biz, 'private@example.com', ''), { ok: true, sees_busy_times: false });
@@ -69,4 +77,18 @@ said('line', '\u05DC\u05E9\u05D9\u05E8\u05D5\u05EA \u05D4\u05E7\u05E9 \u05E9\u05
 const end = { outcome: 'partial', last_words: 'Thank you, goodbye.', summary: 'They will call back about it.', next_step: 'Nothing' };
 said('envoy', 'Can you send a technician?'); assert.equal((await runTool(env, ctx(), 'finish', end)).reason, 'question_open');
 said('line', 'No, sorry.'); assert.ok((await runTool(env, ctx(), 'finish', end)).finished);
-console.log('check: the calendar and email of a call, keys and hanging up ok');
+// what is next: checked like the calendar, one a call, only a number that was said, and nothing happens before a yes
+sql.exec("DELETE FROM turns; UPDATE errands SET number = '+15185550100', details = 'Account 7740' WHERE id = 'e1'; UPDATE calls SET outcome = '', summary = 'They will know tomorrow.', started_at = '2026-12-28T10:00:00.000Z' WHERE id = 'c1'"); said('line', 'Call me back tomorrow evening, on 518 555 0177.');
+const idea = { kind: 'call', title: 'Ask Kim if the part arrived', why: 'She will know tomorrow evening.', ask: 'Did the part arrive?', date: day, weekday, start: '19:00' };
+assert.equal((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, weekday: dowOf(addDays(day, 1)) })).reason, 'wrong_weekday');
+assert.equal((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, number: '+1 518 555 9999' })).reason, 'number_not_heard');
+assert.ok((await runTool(env, ctx(), 'suggest_follow_up', { ...idea, number: '+1 518 555 0177' })).suggested); assert.equal((await runTool(env, ctx(), 'suggest_follow_up', idea)).already, true);
+const [n] = await openFollowUps(env, 'b1'); assert.equal(n.number, '+1 518 555 0177'); assert.equal(n.at, toUtc(`${day}T19:00`, tz).toISOString()); assert.equal(sql.prepare("SELECT COUNT(*) n FROM errands WHERE call_at != ''").get().n, 0);
+await runTool(env, dry, 'suggest_follow_up', idea); assert.equal((await openFollowUps(env, 'b1')).length, 1); // a rehearsal's idea stays there
+const made = await sayYes(env, ctx().biz, n, { goal: n.goal, number: '+15185550177', at: n.at }), e = row('errands', made); assert.equal(e.call_at, n.at); assert.match(e.details, /Account 7740[\s\S]*follow up[\s\S]*They will know tomorrow/);
+assert.equal(await sayYes(env, ctx().biz, n, { goal: 'x', number: '1', at: '' }), ''); assert.equal((await openFollowUps(env, 'b1')).length, 0); // pressed twice, one errand
+// the OpenAI key: the installer's until the operator puts in another, kept encrypted, and the page gets its last four characters
+env.OPENAI_API_KEY = 'sk-installer-0000'; await setOpenaiKey(env, ''); assert.equal(await openaiKey(env), 'sk-installer-0000');
+await setOpenaiKey(env, 'sk-another-key-9999'); assert.equal(await openaiKey(env), 'sk-another-key-9999'); assert.ok(!JSON.stringify(sql.prepare('SELECT * FROM settings').all()).includes('another'));
+assert.deepEqual([(await keyState(env)).from, (await keyState(env)).ends], ['app', '9999']); await setOpenaiKey(env, ''); assert.equal((await keyState(env)).from, 'installer');
+console.log('check: the calendar and email of a call, keys, hanging up, what is next and the OpenAI key ok');

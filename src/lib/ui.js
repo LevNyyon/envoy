@@ -39,7 +39,7 @@ h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin:0 0 10px}
 .muted{color:var(--mute)}.small{font-size:13px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.t{font-weight:600}
 label{display:block;font-size:13px;font-weight:500;margin:16px 0 6px}label .muted{font-weight:400}label.check{display:flex;gap:8px;align-items:center;font-weight:400;font-size:14px}
-textarea,input[type=email],input[type=text],input[type=url],input[type=tel],input[type=time]{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+textarea,input[type=password],input[type=email],input[type=text],input[type=url],input[type=tel],input[type=datetime-local],input[type=time]{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 input[type=time]{width:auto;padding:6px 8px;font-size:14px}
 textarea:focus,input:focus,select:focus{outline:none;border-color:var(--ink)}textarea{min-height:90px;resize:vertical;line-height:1.5}
 button,.btn{font-family:inherit;font-size:14px;font-weight:500;background:var(--ink);color:var(--paper);border:1px solid var(--ink);border-radius:8px;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-block}

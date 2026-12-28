@@ -12,6 +12,11 @@
       "migrations_dir": "migrations"
     }
   ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
   "durable_objects": {
     "bindings": [
       {
@@ -38,7 +43,7 @@
     "MAIL_DOMAIN": "",
     "LIVE_MODEL": "gpt-live-1.2",
     "BRAIN_MODEL": "gpt-6-luna",
-    "VOICE": "stone"
+    "VOICE": "meridian"
   },
   "keep_names": false,
   "observability": {

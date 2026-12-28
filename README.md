@@ -27,7 +27,7 @@ December 28, 2026, over USB, to people who picked up. A real phone menu, a long 
 - **It agrees to nothing extra.** No upgrade, no charge, no change to an account or a treatment, unless the errand allows exactly that.
 - **You talk to it first.** A real conversation in the browser, in any of OpenAI's 48 live voices. Every call and every rehearsal is
   kept word for word.
-- **Tested before it dials.** `npm run test:text` plays 20 scripted phone lines against it.
+- **Tested before it dials.** `npm run test:text` plays 21 scripted phone lines against it.
 - **One install, many offices.** Run it for your own office, or for your clients: each owner signs in to their own.
 
 It is for calling organizations on your own behalf. It is not a dialer: it works one errand at a time, never a list, and every office
@@ -73,7 +73,7 @@ side's lines. A rehearsal changes nothing on the errand and nobody is called.
 npm run test:text
 ```
 
-20 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
+21 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
 voicemail box, an agent who offers an upgrade, one who asks for a social security number, one who will not talk to an AI. Nobody is
 called. It runs the same agent the voice uses, so run it after you change anything in `src/lib/agent.js`, and before you connect a phone
 line. `-- --show` prints every call. The two demo offices stay in your install: they are in no list and open by their address (`/b/demo-shop`, `/b/demo-clinic`).
@@ -150,6 +150,27 @@ There is no login and no key: busy times are read from the calendar's iCal addre
 calendar invite to you (Google, Outlook and Apple all understand it). Your address is the sender when it is on the domain your install
 sends for; otherwise the email comes from your Envoy's address and the answers go to you. It never reads your inbox.
 
+### What is next, with your yes
+
+When a call leaves something open ("I will know tomorrow evening"), Envoy suggests one next step: another call, or something for you to
+do. It waits on the Errands page with what to ask, the number and the time, all of which you can change. **Yes** makes an errand of it
+and Envoy calls by itself at that time; **Dismiss** drops it. Nobody is called without your yes. Any errand can be set for a later time
+the same way. If the phone is away it tries for half an hour, then emails you that the call was not made.
+
+A program can suggest too, and only a person can say yes:
+
+```bash
+curl -X POST https://<your envoy>/api/b/<office>/next \
+  -H "authorization: Bearer <install key>" -H "content-type: application/json" \
+  -d '{ "title": "Ask Kim if the part arrived", "why": "She will know tomorrow evening", "ask": "Did the part arrive?", "number": "+1 518 555 0177", "at": "2027-01-05T23:00:00Z" }'
+```
+
+### The OpenAI key
+
+**Settings, OpenAI** (whoever installed it) shows whether the key works, whether the account has credit, the tokens it can use a minute
+and what Envoy used in 30 days, and takes a new key. A new key is tried before it is kept. The money left on the account shows only at
+OpenAI.
+
 ### Add actions from code
 
 ```bash
@@ -174,7 +195,7 @@ one. `GET` and `POST /api/b/<office>/office` read and set `{ calendar, feed, sen
 | `/signin` | An office's owner (named by the operator in Settings, Email) gets a link by email and sees only their office |
 | `/app` | Your office. With several offices, the list of them. `/b/<id>`: its errands and what waits for you |
 | `/b/<id>/e/<errand>` | One errand: the Call button, its past calls (result, transcript, log of actions), the errand itself |
-| `/b/<id>/setup` | Settings: the office, the email, the phone line, the voice, the calendar and the address it sends from |
+| `/b/<id>/setup` | Settings: the office, the email, the phone line, the voice, the calendar and the address it sends from, the OpenAI key |
 
 ## Run it on your computer
 
