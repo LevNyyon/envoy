@@ -5,7 +5,7 @@
 // (nobody picked up, the line dropped, the time ran out).
 // Built the way OpenAI documents its SIP calls, and not yet proven on a live line (README, "Connect a phone line").
 import openai from '../gateways/openai.js';
-import { runTool, closeErrand } from '../lib/agent.js';
+import { runTool, hungUp } from '../lib/agent.js';
 import { getBiz, getErrand, one, run, now, logTurn } from '../lib/store.js';
 import { getActions } from '../lib/connect.js';
 
@@ -93,9 +93,8 @@ export class CallSession {
     const env = this.env;
     await run(env, "UPDATE calls SET state = 'ended', ended_at = ? WHERE id = ?", now(), this.sid).catch(() => {});
     if (!this.finished) { // Envoy never got to finish: the errand says so, with whatever was noted on the way
-      const got = (await one(env, 'SELECT COUNT(*) n FROM notes WHERE call_id = ?', this.sid).catch(() => ({ n: 0 }))).n;
       const answered = (await one(env, 'SELECT answered_at FROM calls WHERE id = ?', this.sid).catch(() => null) || {}).answered_at;
-      await closeErrand(env, this.ctx, { outcome: got ? 'partial' : 'failed', summary: why || (answered ? 'The call ended before Envoy was finished.' : 'Nobody picked up.'), next_step: 'Read the call below, then call again.' }).catch((e) => console.error('close', this.sid, e && e.message));
+      await hungUp(env, this.ctx, { answered, why }).catch((e) => console.error('close', this.sid, e && e.message));
     }
     await this.state.storage.deleteAll().catch(() => {});
   }

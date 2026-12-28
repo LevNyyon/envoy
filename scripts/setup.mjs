@@ -150,6 +150,6 @@ for (let i = 0; ; i++) {
   if (i > 40) die('It is installed, but this computer does not see the address yet. A new one can take up to half an hour. Then run: npm run setup -- --login');
   process.stdout.write('.'); await pause(3);
 }
-console.log(`${health.model ? 'ok, and Envoy has its OpenAI key' : 'ok. No OpenAI key yet: npm run setup -- --openai'}${health.phone ? ', and a phone line' : '. No phone line yet (rehearsals work): npm run setup -- --phone'}`);
+console.log(`${health.model ? 'ok, and Envoy has its OpenAI key' : 'ok. No OpenAI key yet: npm run setup -- --openai'}${health.phone ? ', and a phone line' : '. No phone is connected right now: in Envoy, Settings, Phone line'}`);
 if (old) console.log(`\nUpdated: ${url}/app\nTo open it with your key: npm run setup -- --login`);
 else { step('7. Envoy opens: say who it calls for and where the answers go, write the first errand, then talk to it. About five minutes.'); enter(cfg, keys.KEY); }

@@ -151,6 +151,14 @@ export async function closeErrand(env, ctx, { outcome, summary, next_step }) {
     transcript: turns.map((t) => `${t.role === 'line' ? errand.org : biz.rep_name}: ${t.text}`).join('\n').slice(0, 6000) }, mail);
 }
 
+// The call is over and finish never ran: they hung up, the line dropped, nobody picked up. The same rule as finish: it is complete when
+// everything on the errand's list was written down, whoever hung up.
+export async function hungUp(env, ctx, { answered, why = '' }) {
+  const have = new Set((await notesOf(env, ctx.call.id)).map((n) => n.item)), bring = bringOf(ctx.errand);
+  if (bring.length && bring.every((b) => have.has(b))) return closeErrand(env, ctx, { outcome: 'done', summary: `${why || 'They hung up before the goodbye.'} Everything you asked for was written down.`, next_step: 'Nothing' });
+  return closeErrand(env, ctx, { outcome: have.size ? 'partial' : 'failed', summary: why || (answered ? 'The call ended before Envoy was finished.' : 'Nobody picked up.'), next_step: 'Read the call below, then call again.' });
+}
+
 const RUN = {
   // The keys themselves are sent by whoever holds the line (the phone call's handler). In a rehearsal nothing is sent.
   async press_keys(env, ctx, { keys }) {

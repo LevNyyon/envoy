@@ -13,7 +13,7 @@ import openai from './gateways/openai.js';
 import mailer from './gateways/mailer.js';
 import { who, keyLogin, sendLink, redeem, cleanEmail, sendNotifyLink, confirmNotify } from './lib/auth.js';
 import { one, all, run, now, uid, getBiz, getErrand, getAnswers, logTurn, openCall, callsToday } from './lib/store.js';
-import { turn, runTool, closeErrand, voiceSession, toolsFor, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
+import { turn, runTool, hungUp, voiceSession, toolsFor, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
 import { getActions, parseSpec, seal, runAction, trail, specOf } from './lib/connect.js';
 import { validTz } from './lib/time.js';
 import { landingPage } from './lib/landing.js';
@@ -139,9 +139,7 @@ async function placeCall(env, user, biz, errand) {
 async function endLine(env, biz, errand, call, why) {
   await run(env, "UPDATE calls SET state = 'ended', ended_at = COALESCE(ended_at, ?) WHERE id = ?", now(), call.id);
   if (call.outcome) return; // finish ran: the errand has its result
-  const got = (await one(env, 'SELECT COUNT(*) n FROM notes WHERE call_id = ?', call.id)).n;
-  await closeErrand(env, { biz, errand, call, channel: 'phone', dry: false, actions: await getActions(env, biz.id) },
-    { outcome: got ? 'partial' : 'failed', summary: why || (call.answered_at ? 'The call ended before Envoy was finished.' : 'Nobody picked up.'), next_step: 'Read the call below, then call again.' });
+  await hungUp(env, { biz, errand, call, channel: 'phone', dry: false, actions: await getActions(env, biz.id) }, { answered: call.answered_at, why });
 }
 
 // Envoy's own doors for one errand: rehearsals (typed and spoken), the live view of a phone call, the owner's answers
@@ -254,7 +252,8 @@ async function lineApi(req, env, url, p, m) {
 
 async function handle(req, env) {
   const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/', m = req.method;
-  if (p === '/health') return json({ ok: true, model: Boolean(env.OPENAI_API_KEY), phone: Boolean(trunk(env)) });
+  if (p === '/health') return json({ ok: true, model: Boolean(env.OPENAI_API_KEY), // phone: a SIP trunk, or an office's own phone that was heard from in the last three minutes
+    phone: Boolean(trunk(env) || await one(env, "SELECT 1 FROM businesses WHERE line_code != '' AND line_seen_at > ? LIMIT 1", new Date(Date.now() - 180000).toISOString()).catch(() => null)) });
   if (p === '/phone' && m === 'GET') return page(phonePage('envoy'));
   if (p === '/phone/link' && m === 'GET') return page(linkPage());
   if (req.headers.get('x-envoy-line')) return lineApi(req, env, url, p, m);
