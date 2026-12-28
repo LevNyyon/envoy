@@ -44,7 +44,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   its owner. `npm run check` proves its rules. The doors for a program: `actionsApi` and `/api/b/<id>/office` in `src/index.js`.
 - `src/lib/followups.js` is what is next: a call (`suggest_follow_up`) or a program (`/api/b/<id>/next`) suggests, a person says yes in the
   app or from the result's email (`/next/<token>`), never a key; in auto mode (`next_mode`) Envoy's own suggestions go by themselves (`goAlone`). A yes makes an errand with `call_at`; `dueCalls` in `src/index.js` runs every minute (the cron) and makes it.
-- `src/lib/keys.js` is the OpenAI key: the operator's from Settings, otherwise the installer's. The gateway asks it on every call.
+- `src/lib/keys.js` (the same file in AI Rep and in Envoy) is the OpenAI key: the operator's from Settings, otherwise the installer's. The gateway asks it on every call.
 - `src/gateways/` one outside service each, no reasoning: `openai.js` (`dial` places a call), `mailer.js`.
 - `wrangler.json` is the template. `deploy.json` is this install, written by `scripts/setup.mjs`, never in git. `.key` holds the install
   key, the OpenAI key and the SIP trunk, never in git.

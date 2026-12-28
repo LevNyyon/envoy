@@ -6,7 +6,7 @@ import { busyFromIcs, invite } from './ics.js';
 import { toUtc, parts, addDays, dowOf, DOWS, sayWhen } from './time.js';
 import { email, safeUrl } from './connect.js';
 import { all, one, run, now } from './store.js';
-import { from } from '../gateways/mailer.js';
+import { from, maySendAs } from '../gateways/mailer.js';
 
 const str = (description) => ({ type: 'string', description });
 const DATE = str('The day, YYYY-MM-DD, on the office clock.'), START = str('When it starts, HH:MM, 24 hour clock, on the office clock.');
@@ -174,7 +174,8 @@ export const OFFICE_RUN = {
     }
     const sent = async (where, ...b) => (await one(env, `SELECT COUNT(*) n FROM turns t JOIN calls c ON c.id = t.call_id WHERE t.role = 'tool' AND t.text = 'send_email' AND t.data LIKE '%"sent":true%' AND ${where}`, ...b)).n;
     if (await sent('c.id = ?', call.id) >= MAX_MAILS || await sent("c.business_id = ? AND c.channel = 'phone' AND t.at > ?", biz.id, new Date(Date.now() - 86400000).toISOString()) >= MAX_MAILS_DAY) return { sent: false, reason: 'too_many', say: 'That is enough email for now. Note what is still to be sent.' };
-    const m = await email(env, ctx, { as: { email: biz.mail_from, name: biz.name }, to, copy: biz.mail_from, subject, heading: '', paras: text.split(/\n{2,}/), letter: true });
+    const m = await email(env, ctx, { as: { email: maySendAs(env, biz.mail_from) ? biz.mail_from : from(env), name: biz.name }, replyTo: biz.mail_from, to, copy: biz.mail_from, // the log names who really sent it
+      subject, heading: '', paras: text.split(/\n{2,}/), letter: true });
     if (m.error) return { sent: false, reason: 'not_sent', say: 'The email did not go out. Note the address and say the office will send it.' };
     return { sent: true, to, ...(ctx.dry ? { practice: true } : {}) };
   },

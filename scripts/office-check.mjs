@@ -64,7 +64,7 @@ assert.equal((await runTool(env, ctx(), 'send_email', mail)).reason, 'too_many')
 assert.deepEqual([sent[3].from.email, sent[3].to, sent[3].bcc, sent.length], ['me@example.com', 'kim@northline.com', 'me@example.com', 6]);
 sql.exec("UPDATE businesses SET mail_from = 'me@gmail.com'; DELETE FROM turns; UPDATE errands SET details = 'Send it to Kim@northline.com' WHERE id = 'e1'"); // the errand gives the address: no reading back
  await T.send_email(env, ctx(), mail);
-assert.deepEqual([sent[6].from.email, sent[6].replyTo], ['envoy@example.com', 'me@gmail.com']); // another domain: from Envoy, the answers to them
+assert.deepEqual([sent[6].from.email, sent[6].replyTo], ['envoy@example.com', 'me@gmail.com']); assert.equal(JSON.parse(sql.prepare("SELECT data FROM effects WHERE kind = 'email' ORDER BY id DESC LIMIT 1").get().data).from, 'envoy@example.com'); // another domain: from Envoy, the answers to them
 
 assert.deepEqual(await connectCalendar(env, ctx().biz, 'private@example.com', ''), { ok: true, sees_busy_times: false });
 assert.equal((await T.check_calendar(env, ctx(), { date: day })).reason, 'cannot_see'); assert.ok((await T.add_to_calendar(env, ctx(), { ...visit, start: '17:00' })).not_checked);
