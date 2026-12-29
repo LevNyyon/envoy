@@ -54,6 +54,16 @@
         "bring": [
           "Is Maya coming on Thursday: yes, no, or when she will know"
         ]
+      },
+      "coffee": {
+        "title": "A call with Maya",
+        "org": "Maya Stone",
+        "number": "+15185550123",
+        "goal": "Set a 30 minute phone call between Maya and Sam this week, about the new branch.",
+        "details": "Maya used to work here and is a friend of the team.\nTimes that work for Sam: this Wednesday from 14:00 to 17:00, this Thursday from 9:00 to 12:00.",
+        "bring": [
+          "Day and time of the call"
+        ]
       }
     },
     "announce_ai": 1,

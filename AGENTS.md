@@ -14,7 +14,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 4. **The OpenAI key and the phone line's password are theirs to type.** Never ask for them in the chat, never print `.key`. Run by you,
    the installer skips them: tell them to run `npm run setup -- --openai` (and later `-- --phone`) in their own terminal.
 5. The app opens in their browser: the office, the email, the first errand, then they talk to it.
-6. Then `npm run test:text`: 21 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
+6. Then `npm run test:text`: 23 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
 
 **If the person says "connect my phone" or "call it through my phone"** (the prompts on the `/phone` page say the same)
 1. `cd phone`, then `npm install` the first time, then `npm run connect`. It prints one line per check. A cross tells you what the person
@@ -54,6 +54,12 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   Never give one channel its own prompt or tool code: the text suite would stop proving the phone.
 - **The tools enforce, the prompt asks.** A rule that matters lives in `RUN`: keys are only keys, a call is "done" only when every item
   of the errand's "bring back" list is noted, a question the errand does not answer goes to the owner, a voicemail needs its message.
+- **Envoy speaks first, and nobody waits for it.** `openingOf` (`agent.js`) is the instruction for its first sentence, handed out by the voice
+  door as the header `x-opening`. `bridge.mjs` has it spoken before it dials, keeps the sound and plays it at pickup; the browser and the SIP
+  path give it when the call is on. An errand with a known menu has none: a recording comes first there, and Envoy listens.
+- **Whoever it sets a meeting with gets an invite too.** `add_to_calendar` with `meeting` wants `guests` (their emails: from the errand, or read
+  back on the call), sends the same event to them in the office's name, and tells them when it moves or is off. The office's own note never
+  goes to them. `finish` refuses while a meeting has no invite, and while the other side is still checking something ("let me see").
 - **The voice has its own instructions** (`live` in `buildPrompts`), about how it sounds and takes turns, in the shape of OpenAI's guide for
   the model. The procedure and the tools are the backend's (`brain`). Do not paste rules from one into the other: a long rule list makes
   it talk like a form. It takes notes in silence and never says what it is doing. Hear a change before you ship it.
@@ -71,6 +77,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 - `phone/` is a spare Android phone as the line, over USB: `guide.html` is the page at `/phone` (`src/pages/phone.js` serves it; AI Rep
   serves the same file), `connect.mjs` checks a phone, `phone.mjs` is the phone over adb, `helper/` the small program that carries call
   sound. Those are the same as AI Rep's: change both. `bridge.mjs` is Envoy's own: `node bridge.mjs <the address of an errand's page>`
+  (with `--whatsapp` through the WhatsApp that is signed in on that phone: for a number its SIM may not call; proven on 2026-12-28)
   opens the real call on the voice door (`/voice/session?line=1`, install key only), has the phone dial, carries the sound, plays the
   keys `press_keys` granted as tones inside the call, and hangs up after `finish`. The doors run the same `runTool` with `dry: false`.
   `node bridge.mjs --self-check` checks the tones with no phone. It places a real call: never run it on an errand without the

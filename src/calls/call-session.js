@@ -5,7 +5,7 @@
 // (nobody picked up, the line dropped, the time ran out).
 // Built the way OpenAI documents its SIP calls, and not yet proven on a live line (README, "Connect a phone line").
 import openai from '../gateways/openai.js';
-import { runTool, hungUp } from '../lib/agent.js';
+import { runTool, hungUp, closeErrand, openingOf } from '../lib/agent.js';
 import { getBiz, getErrand, one, run, now, logTurn } from '../lib/store.js';
 import { getActions } from '../lib/connect.js';
 
@@ -38,7 +38,10 @@ export class CallSession {
   async on(data) {
     let e; try { e = JSON.parse(data); } catch { return; }
     if (e.type === 'transport.ringing') await this.mark('ringing');
-    else if (e.type === 'transport.answered') await this.mark('connected', `, answered_at = '${now()}'`);
+    else if (e.type === 'transport.answered') { // it speaks first, right away
+      const say = openingOf(this.ctx.biz, this.ctx.errand); if (say) this.send({ type: 'session.instructions.append', delegation_id: null, content: say });
+      await this.mark('connected', `, answered_at = '${now()}'`);
+    }
     else if (e.type === 'transport.failed') await this.end(`The call did not connect${e.error && e.error.message ? `: ${String(e.error.message).slice(0, 200)}` : '.'}`);
     else if (e.type === 'session.input_transcript.delta') this.heard('line', e.delta);
     else if (e.type === 'session.output_transcript.delta') { this.spoke = Date.now(); this.heard('envoy', e.delta); }

@@ -103,7 +103,9 @@ const utc = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{
 const fold = (l) => { const out = []; let cur = ''; for (const ch of l) { if (enc.encode(cur + ch).length > 74) { out.push(cur); cur = ` ${ch}`; } else cur += ch; } return [...out, cur].join('\r\n'); };
 const who = (s) => String(s).replace(/["\r\n]/g, '');
 
-export const invite = ({ uid, start, end, title, about, organizer, to, seq = 0, cancel = false }) => ['BEGIN:VCALENDAR', 'PRODID:-//nyyon//envoy//EN', 'VERSION:2.0', 'CALSCALE:GREGORIAN', `METHOD:${cancel ? 'CANCEL' : 'REQUEST'}`, 'BEGIN:VEVENT',
-  `UID:${uid}`, `SEQUENCE:${seq}`, `DTSTAMP:${utc(Date.now())}`, `DTSTART:${utc(start)}`, `DTEND:${utc(end)}`, `SUMMARY:${txt(title)}`, `DESCRIPTION:${txt(about)}`,
-  `ORGANIZER;CN="${who(organizer.name)}":mailto:${organizer.email}`, `ATTENDEE;CN="${who(to)}";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${to}`,
+// organizer: { name, email, by } (by: the address that sends it, when it is not the organizer's own). to: one address or several
+export const invite = ({ uid, start, end, title, about, place = '', organizer, to, seq = 0, cancel = false }) => ['BEGIN:VCALENDAR', 'PRODID:-//nyyon//envoy//EN', 'VERSION:2.0', 'CALSCALE:GREGORIAN', `METHOD:${cancel ? 'CANCEL' : 'REQUEST'}`, 'BEGIN:VEVENT',
+  `UID:${uid}`, `SEQUENCE:${seq}`, `DTSTAMP:${utc(Date.now())}`, `DTSTART:${utc(start)}`, `DTEND:${utc(end)}`, `SUMMARY:${txt(title)}`, `DESCRIPTION:${txt(about)}`, ...(place ? [`LOCATION:${txt(place)}`] : []),
+  `ORGANIZER;CN="${who(organizer.name)}"${organizer.by && organizer.by !== organizer.email ? `;SENT-BY="mailto:${organizer.by}"` : ''}:mailto:${organizer.email}`,
+  ...[].concat(to).map((x) => `ATTENDEE;CN="${who(x)}";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${x}`),
   `STATUS:${cancel ? 'CANCELLED' : 'CONFIRMED'}`, 'TRANSP:OPAQUE', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';

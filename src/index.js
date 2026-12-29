@@ -13,7 +13,7 @@ import openai from './gateways/openai.js';
 import mailer, { maySendAs } from './gateways/mailer.js';
 import { who, keyLogin, sendLink, redeem, cleanEmail, sendNotifyLink, confirmNotify } from './lib/auth.js';
 import { one, all, run, now, uid, getBiz, getErrand, getAnswers, logTurn, openCall, callsToday } from './lib/store.js';
-import { turn, runTool, hungUp, mailResult, voiceSession, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
+import { turn, runTool, hungUp, mailResult, voiceSession, openingOf, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
 import { connectCalendar, calendarProof, eventsOf } from './lib/office.js';
 import { getActions, parseSpec, seal, runAction, trail, specOf } from './lib/connect.js';
 import { validTz, toUtc, sayWhen } from './lib/time.js';
@@ -306,7 +306,7 @@ async function envoyApi(req, env, user, biz, errand, path, url) {
       return json({ error: modelDown(out.error), detail: user.operator ? out.error : undefined }, 502);
     }
     if (line) await run(env, "UPDATE errands SET status = 'calling', updated_at = ? WHERE id = ?", now(), errand.id);
-    return new Response(out.sdp, { headers: { 'content-type': 'application/sdp', 'x-call-id': call.id, ...(line ? { 'x-number': errand.number, 'x-max-wait': String(errand.max_wait || 120) } : {}) } });
+    return new Response(out.sdp, { headers: { 'content-type': 'application/sdp', 'x-call-id': call.id, 'x-opening': encodeURIComponent(openingOf(biz, errand)), ...(line ? { 'x-number': errand.number, 'x-max-wait': String(errand.max_wait || 120) } : {}) } });
   }
   const b = await req.json().catch(() => ({}));
   if (path === '/answer') {

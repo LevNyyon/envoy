@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { OFFICE_RUN as T, connectCalendar } from '../src/lib/office.js';
-import { runTool, resultsTo } from '../src/lib/agent.js';
+import { runTool, resultsTo, openingOf } from '../src/lib/agent.js';
 import { openFollowUps, sayYes, goAlone, decentTime, OWN } from '../src/lib/followups.js';
 import { openaiKey, setOpenaiKey, keyState } from '../src/lib/keys.js';
 import { toUtc, addDays, dowOf, parts } from '../src/lib/time.js';
@@ -77,6 +77,32 @@ said('line', '\u05DC\u05E9\u05D9\u05E8\u05D5\u05EA \u05D4\u05E7\u05E9 \u05E9\u05
 const end = { outcome: 'partial', last_words: 'Thank you, goodbye.', summary: 'They will call back about it.', next_step: 'Nothing' };
 said('envoy', 'Can you send a technician?'); assert.equal((await runTool(env, ctx(), 'finish', end)).reason, 'question_open');
 said('line', 'No, sorry.'); assert.ok((await runTool(env, ctx(), 'finish', end)).finished);
+// they are still checking: nobody hangs up on that, a goodbye settles it
+said('line', 'Let me check, one second.'); assert.equal((await runTool(env, ctx(), 'finish', end)).reason, 'they_are_checking');
+said('line', '\u05E8\u05D2\u05E2, \u05D0\u05E0\u05D9 \u05D1\u05D5\u05D3\u05E7'); assert.equal((await runTool(env, ctx(), 'finish', end)).reason, 'they_are_checking');
+said('line', 'One second... okay, that works. Bye!'); assert.ok((await runTool(env, ctx(), 'finish', end)).finished);
+// a meeting has somebody else in it: no email, no event. An address heard on the call is read back, then both calendars get it
+sql.exec("DELETE FROM turns; DELETE FROM events; UPDATE businesses SET mail_from = 'me@example.com', cal_email = 'me@example.com'; UPDATE errands SET details = 'Pat is at pat@northline.com' WHERE id = 'e1'"); sent.length = 0;
+const meet = { title: 'Year wrap up', date: day, weekday, start: '18:00', minutes: 45, meeting: true, note: 'She sounded unsure', place: 'https://meet.example.com/x' };
+assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, no_email: true })).reason, 'need_email'); assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, guests: ['me@example.com'] })).reason, 'need_email'); // the office is no guest
+assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, guests: ['Kim@Northline.com'] })).reason, 'read_it_back'); assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, guests: ['kim at northline'] })).reason, 'bad_address'); assert.equal(sent.length, 0);
+said('line', 'Yes, that is right.'); const both = await runTool(env, ctx(), 'add_to_calendar', { ...meet, guests: ['kim@northline.com', 'pat@northline.com'] }); assert.deepEqual(both.invited, ['kim@northline.com', 'pat@northline.com']); // Pat's stands in the errand
+assert.deepEqual(sent.map((m) => m.to), ['me@example.com', 'kim@northline.com', 'pat@northline.com']);
+assert.match(ics(sent[1]), /ORGANIZER;CN="Bright Pipe":mailto:me@example\.com[\s\S]*ATTENDEE;CN="kim@northline\.com"/); assert.ok(ics(sent[1]).includes('LOCATION:https://meet.example.com/x')); assert.ok(!(ics(sent[1]) + sent[1].text).includes('unsure')); assert.ok(ics(sent[0]).includes('unsure')); // the office's own note stays with it
+assert.equal(/UID:(\S+)/.exec(ics(sent[0]))[1], /UID:(\S+)/.exec(ics(sent[1]))[1]); assert.match(sent[1].text, /6:00.PM, Jerusalem time/);
+assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, guests: ['kim@northline.com'] })).already, true); assert.equal(sent.length, 3);
+assert.deepEqual((await runTool(env, ctx(), 'move_on_calendar', { event: both.event, date: day, weekday, start: '19:00' })).invited.length, 2); assert.match(ics(sent[4]), /METHOD:REQUEST[\s\S]*SEQUENCE:1/);
+assert.equal((await runTool(env, ctx(), 'cancel_on_calendar', { event: both.event })).told.length, 2); assert.match(ics(sent[7]), /METHOD:CANCEL[\s\S]*SEQUENCE:2/); assert.equal(sent.length, 9);
+said('line', 'I would rather not give it.'); assert.deepEqual((await runTool(env, ctx(), 'add_to_calendar', { ...meet, no_email: true })).invited, []); assert.equal(sent.length, 10); // asked, and they did not want to
+sql.exec("UPDATE businesses SET mail_from = 'me@gmail.com'"); await runTool(env, ctx(), 'add_to_calendar', { ...meet, start: '20:00', guests: ['pat@northline.com'] }); // an address this install may not send from: Envoy sends it, the answers go to them
+assert.equal(sent[11].from.email, 'envoy@example.com'); assert.match(ics(sent[11]), /ORGANIZER;CN="Bright Pipe";SENT-BY="mailto:envoy@example\.com":mailto:me@gmail\.com/);
+// it stood on the calendar already: only the guest hears of it. And a call is not over while a meeting has no invite
+await connectCalendar(env, ctx().biz, 'me@example.com', ''); assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, start: '09:00', title: 'Rehearsal', guests: ['pat@northline.com'] })).reason, 'taken');
+sent.length = 0; assert.equal((await runTool(env, ctx(), 'add_to_calendar', { ...meet, start: '09:00', title: 'Rehearsal', guests: ['pat@northline.com'], there_already: true })).added, true); assert.deepEqual(sent.map((m) => m.to), ['pat@northline.com']);
+sql.exec("DELETE FROM events; UPDATE calls SET outcome = '' WHERE id = 'c1'"); said('line', 'Sure, I will be there.'); assert.equal((await runTool(env, ctx(), 'finish', { ...end, meeting_set: true })).reason, 'invite_first');
+said('line', 'Great, bye!'); assert.equal((await runTool(env, ctx(), 'add_to_calendar', meet)).nobody_invited, 'they gave no email'); assert.ok((await runTool(env, ctx(), 'finish', { ...end, meeting_set: true })).finished); // they are gone: it goes on the calendar without them
+// it speaks first at pickup, and listens first when the line has a menu
+assert.match(openingOf(ctx().biz, ctx().errand), /call for: Bright Pipe/); assert.equal(openingOf(ctx().biz, { ...ctx().errand, menu: 'Press 2' }), '');
 // what is next: checked like the calendar, one a call, only a number that was said, and nothing happens before a yes
 sql.exec("DELETE FROM turns; UPDATE errands SET number = '+15185550100', details = 'Account 7740' WHERE id = 'e1'; UPDATE calls SET outcome = '', summary = 'They will know tomorrow.', started_at = '2026-12-28T10:00:00.000Z' WHERE id = 'c1'"); said('line', 'Call me back tomorrow evening, on 518 555 0177.');
 assert.equal((await runTool(env, ctx(), 'finish', { ...end, left_open: true })).reason, 'suggest_first'); // an open end is never just hung up on
@@ -94,4 +120,4 @@ assert.equal(await sayYes(env, ctx().biz, n, { goal: 'x', number: '1', at: '' })
 env.OPENAI_API_KEY = 'sk-installer-0000'; await setOpenaiKey(env, ''); assert.equal(await openaiKey(env), 'sk-installer-0000');
 await setOpenaiKey(env, 'sk-another-key-9999'); assert.equal(await openaiKey(env), 'sk-another-key-9999'); assert.ok(!JSON.stringify(sql.prepare('SELECT * FROM settings').all()).includes('another'));
 assert.deepEqual([(await keyState(env)).from, (await keyState(env)).ends], ['app', '9999']); await setOpenaiKey(env, ''); assert.equal((await keyState(env)).from, 'installer');
-console.log('check: the calendar and email of a call, keys, hanging up, what is next and the OpenAI key ok');
+console.log('check: the calendar, its guests and the email of a call, keys, hanging up, what is next and the OpenAI key ok');

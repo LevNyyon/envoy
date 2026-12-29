@@ -27,7 +27,7 @@ December 28, 2026, over USB, to people who picked up. A real phone menu, a long 
 - **It agrees to nothing extra.** No upgrade, no charge, no change to an account or a treatment, unless the errand allows exactly that.
 - **You talk to it first.** A real conversation in the browser, in any of OpenAI's 48 live voices. Every call and every rehearsal is
   kept word for word.
-- **Tested before it dials.** `npm run test:text` plays 21 scripted phone lines against it.
+- **Tested before it dials.** `npm run test:text` plays 23 scripted phone lines against it.
 - **One install, many offices.** Run it for your own office, or for your clients: each owner signs in to their own.
 
 It is for calling organizations on your own behalf. It is not a dialer: it works one errand at a time, never a list, and every office
@@ -73,7 +73,7 @@ side's lines. A rehearsal changes nothing on the errand and nobody is called.
 npm run test:text
 ```
 
-21 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
+23 scripted phone lines, typed, against the errands of two demo offices (a medical practice, a plumber): a menu, hold music, a person, a
 voicemail box, an agent who offers an upgrade, one who asks for a social security number, one who will not talk to an AI. Nobody is
 called. It runs the same agent the voice uses, so run it after you change anything in `src/lib/agent.js`, and before you connect a phone
 line. `-- --show` prints every call. The two demo offices stay in your install: they are in no list and open by their address (`/b/demo-shop`, `/b/demo-clinic`).
@@ -89,6 +89,7 @@ account. Open `https://<your address>/phone`, or `phone/guide.html`: it gets the
 npm install                                  once
 npm run connect                              checks the phone
 node bridge.mjs <the address of an errand>   the phone dials that errand's number and Envoy makes the call
+node bridge.mjs --whatsapp <the address>     the same through WhatsApp on that phone, for a number the SIM may not call
 ```
 
 The call is real: what Envoy writes down and how it finishes land on the errand, keys are pressed as tones inside the call, and it
@@ -142,7 +143,7 @@ Connect them in **Settings, Calendar and sending**. Then every call has these to
 | Tool | What it does |
 |---|---|
 | `check_calendar` | which times of a day are taken. Busy or free, never what for |
-| `add_to_calendar` | a visit, a meeting, a block of time. A time that is taken, over, or on another weekday than was agreed is refused |
+| `add_to_calendar` | a visit, a meeting, a block of time. A time that is taken, over, or on another weekday than was agreed is refused. Whoever takes part gets the invite too: Envoy asks for their email, reads it back, and can not end the call while a meeting has no invite. When it moves or is off, they hear that too |
 | `move_on_calendar`, `cancel_on_calendar` | only what it added itself, for the same errand |
 | `send_email` | one email from your address, with a copy to you. At most three on a call |
 

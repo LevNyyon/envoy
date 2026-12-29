@@ -1,5 +1,8 @@
 // The sound of a cellular call, run on the phone as the adb shell user. No app, no root.
-//   adb shell -T CLASSPATH=/data/local/tmp/phoneaudio.jar app_process / PhoneAudio [check]
+//   adb shell -T CLASSPATH=/data/local/tmp/phoneaudio.jar app_process / PhoneAudio [check | voip <the app's uid>] [wait]
+// voip: the call is an app's own (WhatsApp), not the SIM's. What the caller says comes the same way, in another mode. Our side goes to
+// whatever microphone that app opens: WhatsApp changes from one kind to another when it hears nothing for three seconds.
+// wait: started before anybody picked up. It loads, and opens the sound when the first byte comes in on stdin (that byte is not sound).
 // stdout: what the caller says. stdin: what to say into the call. Both raw PCM16 mono 16 kHz.
 // stderr: one line per event. Closing stdin ends it and puts the phone back.
 // The context set-up follows what scrcpy's server does (github.com/Genymobile/scrcpy, Apache 2.0).
@@ -27,7 +30,7 @@ import java.lang.reflect.Method;
 public class PhoneAudio {
     static final int RATE = 16000;
     static final int FRAME = RATE / 50 * 2; // 20 ms
-    static final int MODE_CALL_REDIRECT = 5;
+    static final int MODE_CALL_REDIRECT = 5, MODE_COMMUNICATION_REDIRECT = 6; // the SIM's call, an app's call
     static final String PKG = "com.android.shell";
 
     public static void main(String[] args) throws Exception {
@@ -35,7 +38,14 @@ public class PhoneAudio {
         boolean ok = (Boolean) AudioManager.class.getMethod("isPstnCallAudioInterceptable").invoke(am);
         System.err.println("interceptable " + ok);
         if (args.length > 0 && args[0].equals("check")) System.exit(ok ? 0 : 2);
-        if (!ok) System.exit(2);
+        boolean voip = args.length > 0 && args[0].equals("voip");
+        if (!ok && !voip) System.exit(2);
+
+        FileInputStream in = new FileInputStream(FileDescriptor.in);
+        if (args.length > 0 && args[args.length - 1].equals("wait")) {
+            System.err.println("loaded");
+            if (in.read() < 0) System.exit(0); // nobody picked up
+        }
 
         int oldMode = am.getMode();
         boolean oldMute = am.isMicrophoneMute();
@@ -44,11 +54,11 @@ public class PhoneAudio {
             am.setMode(AudioManager.MODE_NORMAL);
             System.err.println("restored (mode was " + oldMode + ")");
         }));
-        am.setMode(MODE_CALL_REDIRECT);
-        am.setMicrophoneMute(true);
+        am.setMode(voip ? MODE_COMMUNICATION_REDIRECT : MODE_CALL_REDIRECT);
+        if (!voip) am.setMicrophoneMute(true); // an app's call hears our stream in place of the microphone, and a mute would silence that too
 
         AudioRecord ear = (AudioRecord) redirect(am, "getCallDownlinkExtractionAudioRecord", AudioFormat.CHANNEL_IN_MONO);
-        AudioTrack mouth = (AudioTrack) redirect(am, "getCallUplinkInjectionAudioTrack", AudioFormat.CHANNEL_OUT_MONO);
+        AudioTrack mouth = voip ? asMicrophoneOf(am, Integer.parseInt(args[1])) : (AudioTrack) redirect(am, "getCallUplinkInjectionAudioTrack", AudioFormat.CHANNEL_OUT_MONO);
         ear.startRecording();
         mouth.play();
         System.err.println("ready");
@@ -68,10 +78,45 @@ public class PhoneAudio {
         hear.start();
 
         byte[] buf = new byte[FRAME];
-        FileInputStream in = new FileInputStream(FileDescriptor.in);
         int n;
-        while ((n = in.read(buf)) >= 0) mouth.write(buf, 0, n);
+        while ((n = in.read(buf)) >= 0) {
+            if (voip) hush(buf, n);
+            mouth.write(buf, 0, n);
+        }
         System.exit(0);
+    }
+
+    // A real microphone is never perfectly silent, and an app takes one that is for broken: a noise floor nobody can hear.
+    static int seed = 1;
+    static void hush(byte[] pcm, int n) {
+        for (int i = 0; i + 1 < n; i += 2) {
+            if (pcm[i] != 0 || pcm[i + 1] != 0) continue;
+            seed = seed * 1103515245 + 12345;
+            int v = ((seed >>> 16) % 9) - 4;
+            pcm[i] = (byte) v;
+            pcm[i + 1] = (byte) (v >> 8);
+        }
+    }
+
+    // A track that one app hears as its microphone: an audio policy (hidden, open to the shell user) with one rule, that app's uid.
+    static AudioTrack asMicrophoneOf(AudioManager am, int uid) throws Exception {
+        String at = "android.media.audiopolicy.";
+        Class<?> ruleType = Class.forName(at + "AudioMixingRule"), mixType = Class.forName(at + "AudioMix"), policyType = Class.forName(at + "AudioPolicy");
+        Class<?> ruleMaker = Class.forName(at + "AudioMixingRule$Builder"), mixMaker = Class.forName(at + "AudioMix$Builder"), policyMaker = Class.forName(at + "AudioPolicy$Builder");
+        Object rule = ruleMaker.getConstructor().newInstance();
+        ruleMaker.getMethod("setTargetMixRole", int.class).invoke(rule, ruleType.getField("MIX_ROLE_INJECTOR").getInt(null));
+        ruleMaker.getMethod("addMixRule", int.class, Object.class).invoke(rule, ruleType.getField("RULE_MATCH_UID").getInt(null), uid);
+        Object mix = mixMaker.getConstructor(ruleType).newInstance(ruleMaker.getMethod("build").invoke(rule));
+        mixMaker.getMethod("setFormat", AudioFormat.class).invoke(mix, new AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build());
+        mixMaker.getMethod("setRouteFlags", int.class).invoke(mix, mixType.getField("ROUTE_FLAG_LOOP_BACK").getInt(null));
+        mix = mixMaker.getMethod("build").invoke(mix);
+        Object policy = policyMaker.getConstructor(Context.class).newInstance(new Object[]{ null });
+        policyMaker.getMethod("addMix", mixType).invoke(policy, mix);
+        policy = policyMaker.getMethod("build").invoke(policy);
+        int no = (Integer) AudioManager.class.getMethod("registerAudioPolicy", policyType).invoke(am, policy);
+        if (no != 0) throw new IllegalStateException("the phone refused the microphone rule: " + no);
+        return (AudioTrack) policyType.getMethod("createAudioTrackSource", mixType).invoke(policy, mix);
     }
 
     static Object redirect(AudioManager am, String method, int channel) throws Exception {

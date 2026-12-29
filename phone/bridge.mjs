@@ -1,18 +1,21 @@
 // One errand's call, placed through the phone: the phone dials and carries the sound, Envoy's live voice session does the talking.
 // It does what the Talk of an errand's page does (src/pages/try.js) with a real call where the microphone was, and for real:
 // what Envoy writes down and how it finishes go on the errand, keys are pressed as tones on the line, finish hangs up.
+// Envoy speaks first: its first sentence is spoken before the phone dials, kept here, and played the moment somebody picks up.
 //   node bridge.mjs <the errand's address>     the address of the errand's page, copied from the browser
 //   node bridge.mjs <office id> <errand id>    the same
+//   node bridge.mjs --whatsapp <the errand's address>   the call goes through WhatsApp on the phone, not the SIM
 //   node bridge.mjs --self-check               the keypad tones, checked with no phone and nobody called
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as phone from './phone.mjs';
+import * as handset from './phone.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HERE = import.meta.dirname;
+const phone = process.argv.includes('--whatsapp') ? handset.whatsapp : handset;
 
 // ---- keypad tones, as sound on the call: two sine waves per key, the way every phone keypad sounds.
 // ponytail: the tones travel inside the call's sound, because nothing of ours on the phone can press its keypad. A line that only
@@ -76,13 +79,26 @@ const log = (what, text) => { const line = `${new Date().toISOString()} ${what}:
 // ---- before anybody is called: the phone is there, free, and lets us hear and speak in a call
 try { await promisify(execFile)(process.execPath, [join(HERE, 'connect.mjs')]); }
 catch (e) { console.error((e.stdout || e.message).trim()); process.exit(1); }
-if ((await phone.call()).state !== 'idle') { console.error('The phone is on a call. Try again when it is free.'); process.exit(1); }
+if ((await phone.call()).state !== 'idle' || (await handset.call()).state !== 'idle') { console.error('The phone is on a call. Try again when it is free.'); process.exit(1); }
 
 const { default: wrtc } = await import('@roamhq/wrtc');
 const { RTCPeerConnection, nonstandard: { RTCAudioSource, RTCAudioSink } } = wrtc;
 
 let callId = null, helper = null, sink = null, watch = null, clock = null, hang = null, stop = null, wake = () => {};
 let pending = 0, finished = false, spokeAt = 0, toneUntil = 0;
+// the first sentence: its sound while the line is not open yet (10 ms pieces), and whether all of it was spoken
+const hello = []; let open = false, ready = false, helloDone = () => {};
+const helloSpoken = new Promise(r => { helloDone = () => { ready = true; r(); }; });
+// Sound into the call, in order. playedTo: when the last of it has played. Behind (the first sentence was given all at once), pauses are
+// left out until it has caught up: otherwise every answer would come that much later.
+let playedTo = 0, hush = 0;
+const say = (pcm, loud) => {
+  const now = Date.now(), ms = pcm.length / 2 / RATE * 1000;
+  hush = loud ? 0 : hush + ms;
+  if (hush > 120 && playedTo > now + 60) return;
+  playedTo = Math.max(now, playedTo) + ms;
+  helper.stdin.write(pcm);
+};
 const done = new Promise(r => { wake = r; });
 // the call is over. what: for the log. why: for the errand, when Envoy did not get to finish
 const over = (what, why = '') => { if (stop) return; stop = { what, why }; log('end', what); wake(); };
@@ -100,27 +116,33 @@ const flush = role => {
   return post('/voice/lines', { call_id: callId, lines: [{ role, text }] }).catch(() => {});
 };
 const heard = (role, delta) => {
-  if (!delta) return;
+  if (!delta || (!open && ready)) return; // what it says to a phone that still rings, after its first sentence, nobody hears
   const l = lines[role] || (lines[role] = { text: '' });
-  l.text += delta; clearTimeout(l.timer); l.timer = setTimeout(() => flush(role), 2500);
+  l.text += delta; if (!open) return; // the first sentence goes on the call's page when somebody hears it
+  clearTimeout(l.timer); l.timer = setTimeout(() => flush(role), 2500);
 };
 
 const pc = new RTCPeerConnection();
 try {
   // 1. Envoy's side first, before the phone rings anybody: if the model or the errand says no, nobody is called
-  const source = new RTCAudioSource();
+  const source = new RTCAudioSource(); let quiet = 0, opening = '';
   pc.addTrack(source.createTrack());
   pc.ontrack = ({ track }) => { // Envoy to the line, brought down to 16 kHz mono
     sink = new RTCAudioSink(track);
     sink.ondata = ({ samples, sampleRate, channelCount = 1 }) => {
-      if (!helper || !helper.stdin.writable || Date.now() < toneUntil) return; // nobody on the line yet, or keys are being pressed
-      const step = sampleRate / RATE * channelCount, out = Buffer.alloc(Math.floor(samples.length / step) * 2);
+      if (open ? !helper?.stdin.writable || Date.now() < toneUntil : ready) return; // keys are being pressed, or it only waits for somebody to pick up
+      const step = sampleRate / RATE * channelCount, out = Buffer.alloc(Math.floor(samples.length / step) * 2); let peak = 0;
       for (let i = 0; i < out.length / 2; i++) {
         let sum = 0;
         for (let j = 0; j < step; j++) sum += samples[i * step + j];
-        out.writeInt16LE(Math.round(sum / step), i * 2);
+        const v = Math.round(sum / step); peak = Math.max(peak, Math.abs(v));
+        out.writeInt16LE(v, i * 2);
       }
-      helper.stdin.write(out);
+      const loud = peak > 300;
+      if (open) return say(out, loud);
+      if (!loud && !hello.length) return;
+      hello.push(out); quiet = loud ? 0 : quiet + 1;
+      if (quiet * out.length / 2 / RATE > 0.8) { hello.splice(-quiet); helloDone(); }
     };
   };
   const dc = pc.createDataChannel('oai-events');
@@ -158,6 +180,7 @@ try {
     if (e.type === 'session.input_transcript.delta') heard('line', e.delta);
     else if (e.type === 'session.output_transcript.delta') { spokeAt = Date.now(); heard('envoy', e.delta); }
     else if (e.type === 'response.event' && e.event?.type === 'response.output_item.done' && e.event.item?.type === 'function_call') tool(e.event.item);
+    else if (e.type === 'session.started' && opening) send({ type: 'session.instructions.append', delegation_id: null, content: opening });
     else if (e.type === 'session.closed') over('the voice session closed', 'Envoy lost the line and the call was ended.');
     else if (e.type === 'error') log('error', e.error?.message || 'voice session error');
   };
@@ -171,13 +194,21 @@ try {
   }
   callId = r.headers.get('x-call-id');
   const number = r.headers.get('x-number'), minutes = Math.min(120, Math.max(5, +r.headers.get('x-max-wait') || 120));
+  opening = decodeURIComponent(r.headers.get('x-opening') || ''); // empty when a menu comes first: then Envoy listens
+  if (!opening) helloDone();
   await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
   log('call', `${callId}, errand ${errand} of ${office}`);
 
+  // the room is quiet until somebody is on the line, and its first sentence is ready before the phone rings anybody
+  watch = setInterval(() => source.onData({ samples: new Int16Array(160), sampleRate: RATE, bitsPerSample: 16, channelCount: 1, numberOfFrames: 160 }), 10);
+  await Promise.race([helloSpoken, done, sleep(15000)]);
+  log('first sentence', !opening ? 'none, a menu comes first' : ready ? `ready, ${(hello.length / 100).toFixed(1)} s` : 'not ready in time, it is spoken live');
+  helper = await handset.sound(phone.kind, true);
+  helper.stdin.on('error', () => {});
+
   // 2. the phone dials, and rings until somebody (or something) picks up
-  await phone.dial(number.replace(/[^\d+]/g, ''));
-  log('dialing', number);
-  for (let t0 = Date.now(), out = false; !stop; await sleep(400)) {
+  if (!stop) { await phone.dial(number.replace(/[^\d+]/g, '')); log('dialing', number); }
+  for (let t0 = Date.now(), out = false; !stop; await sleep(100)) {
     const { state } = await phone.call();
     if (state === 'active') break;
     if (state !== 'idle') out = true;
@@ -188,10 +219,11 @@ try {
   if (!stop) {
     // 3. picked up: the call's sound, both ways
     post('/voice/lines', { call_id: callId, lines: [], answered: true }).catch(() => {});
-    helper = await phone.sound();
-    helper.stdin.on('error', () => {});
-    const ready = new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    if (helper.exitCode !== null) { helper = await handset.sound(phone.kind); helper.stdin.on('error', () => {}); } // the early one did not last
+    const up = new Promise((resolve, reject) => {
       helper.stderr.on('data', d => { log('phone', String(d).trim()); if (String(d).includes('ready')) resolve(); });
+      if (helper.spawnargs.at(-1).endsWith(' wait')) helper.stdin.write('\n'); // go
       helper.on('exit', async code => { // it also stops by itself when the call is gone: only a helper that stops in the middle of a call is a fault
         reject(new Error('the sound helper stopped: ' + code));
         await sleep(1500);
@@ -199,8 +231,12 @@ try {
         over(gone ? 'the other side hung up' : 'the sound helper stopped', gone ? '' : 'The phone stopped carrying the sound and the call was ended.');
       });
     });
-    await Promise.race([ready, sleep(10000).then(() => { throw new Error('the sound helper did not start'); })]);
-    log('picked up', 'the line is open');
+    await Promise.race([up, sleep(10000).then(() => { throw new Error('the sound helper did not start'); })]);
+    open = true;
+    if (hello.length) say(Buffer.concat(hello), true); // what is still being spoken comes right behind it
+    log('picked up', `the line is open after ${Date.now() - t0} ms`);
+    flush('envoy');
+    clearInterval(watch);
     let rest = Buffer.alloc(0);
     helper.stdout.on('data', d => { // the line to Envoy: 10 ms frames of 16 kHz
       rest = Buffer.concat([rest, d]);
@@ -222,7 +258,7 @@ try {
   if (!callId) console.error(e.message);
 } finally {
   clearInterval(watch); clearInterval(hang); clearTimeout(clock);
-  await Promise.all([flush('line'), flush('envoy')]);
+  if (open) await Promise.all([flush('line'), flush('envoy')]);
   if (callId) await post('/voice/lines', { call_id: callId, lines: [], end: true, why: stop?.why || '' }).catch(() => {});
   sink?.stop(); pc.close();
   helper?.stdin.end();

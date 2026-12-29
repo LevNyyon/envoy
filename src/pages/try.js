@@ -14,7 +14,7 @@ export function chip(name, args, r) {
   if (name === 'note') return r.saved ? { ok: true, text: 'noted · ' + args.item + ': ' + args.value } : { ok: false, text: 'not noted' };
   if (name === 'ask_owner') return r.answered ? { ok: true, text: 'asked the office · ' + args.question + ' · ' + r.answer } : { ok: false, text: 'asked the office · ' + (args.question || '') + ' · no answer in time' };
   if (name === 'check_calendar') return r.looked ? { ok: true, text: args.date + ' · ' + (r.taken.length ? 'taken ' + r.taken.join(', ') : 'nothing on it') } : { ok: false, text: 'could not see the calendar' };
-  if (name === 'add_to_calendar') return r.added ? { ok: true, text: 'on the calendar · ' + args.title + ' · ' + r.when } : { ok: false, text: 'not added · ' + String(r.reason).replace(/_/g, ' ') };
+  if (name === 'add_to_calendar') return r.added ? { ok: true, text: 'on the calendar · ' + args.title + ' · ' + r.when + (r.invited && r.invited.length ? ' · invited ' + r.invited.join(', ') : '') } : { ok: false, text: 'not added · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'move_on_calendar') return r.moved ? { ok: true, text: 'moved · ' + r.when } : { ok: false, text: 'not moved · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'cancel_on_calendar') return r.canceled ? { ok: true, text: 'taken off the calendar · ' + r.title } : { ok: false, text: 'not taken off · ' + String(r.reason).replace(/_/g, ' ') };
   if (name === 'send_email') return r.sent ? { ok: true, text: 'emailed ' + r.to + ' · ' + args.subject } : { ok: false, text: 'no email sent · ' + String(r.reason).replace(/_/g, ' ') };
@@ -46,7 +46,7 @@ export function rehearseWidget(biz, errand) {
 function rehearseClient() {
   const $ = (id) => document.getElementById(id);
   const box = $('try'), api = '/api/b/' + box.dataset.biz + '/e/' + box.dataset.errand, chat = $('chat'), hint = $('say').placeholder, idle = $('status').textContent, label = $('talk').querySelector('span');
-  let callId = null, busy = false, pc = null, dc = null, stream = null, audio = null, pending = 0, lines = {}, spoke = 0, over = false, since = 0, clock = null, sound = null, seen = 0, shown = null, watch = null;
+  let callId = null, opening = '', busy = false, pc = null, dc = null, stream = null, audio = null, pending = 0, lines = {}, spoke = 0, over = false, since = 0, clock = null, sound = null, seen = 0, shown = null, watch = null;
   const handled = new Set();
 
   const status = (t) => { $('status').textContent = t || ''; };
@@ -140,7 +140,7 @@ function rehearseClient() {
   }
   function onEvent(m) {
     let e; try { e = JSON.parse(m.data); } catch (err) { return; }
-    if (e.type === 'session.started') status('The phone rings and you picked up. Speak first, the way their line would.');
+    if (e.type === 'session.started') { status(opening ? 'You picked up. Envoy speaks first, then you answer as they would.' : 'The phone rings and you picked up. Speak first, the way their line would.'); if (opening) dc.send(JSON.stringify({ type: 'session.instructions.append', delegation_id: null, content: opening })); }
     else if (e.type === 'session.input_transcript.delta') heard('line', e.delta);
     else if (e.type === 'session.output_transcript.delta') { spoke = Date.now(); heard('envoy', e.delta); }
     else if (e.type === 'response.event' && e.event && e.event.type === 'response.output_item.done' && e.event.item && e.event.item.type === 'function_call') tool(e.event.item);
@@ -161,7 +161,7 @@ function rehearseClient() {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       const r = await post('/voice/session', offer.sdp, true);
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || ('HTTP ' + r.status)); }
-      callId = r.headers.get('x-call-id'); chat.innerHTML = ''; lines = {}; over = false;
+      callId = r.headers.get('x-call-id'); opening = decodeURIComponent(r.headers.get('x-opening') || ''); chat.innerHTML = ''; lines = {}; over = false;
       await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
       $('talk').classList.add('on'); $('talk').disabled = false; $('voice').disabled = true; $('meters').style.display = ''; $('tries').style.display = 'none';
       since = Date.now(); const show = () => { const n = Math.floor((Date.now() - since) / 1000); label.textContent = 'Hang up · ' + Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); }; show(); clock = setInterval(show, 1000);

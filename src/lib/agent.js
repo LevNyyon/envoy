@@ -9,7 +9,7 @@ import { parts, sayWhen, DOWS } from './time.js';
 import { keepFollowUp, goAlone, OWN } from './followups.js';
 import { one, all, run, now, logTurn, getAnswers } from './store.js';
 import { record, amend, email, fire, runAction, actionTools } from './connect.js';
-import { calTools, mailTools, OFFICE_RUN, OFFICE_NAMES, officeWords, eventsOf, when } from './office.js';
+import { calTools, mailTools, BYE, OFFICE_RUN, OFFICE_NAMES, officeWords, eventsOf, when } from './office.js';
 import { operators } from './auth.js';
 
 const str = (description) => ({ type: 'string', description });
@@ -32,9 +32,9 @@ export const PRODUCT = { name: 'Envoy', agent: 'assistant on the call', what: 'a
     ['note', 'Write something down', 'Keeps one thing the other side said: a number, a decision, a date, a name. It shows on the errand and in your email.'],
     ['ask_owner', 'Ask you', 'They want something the errand does not say: the question is emailed to you and shown on the errand, and it waits about a minute.'],
     ['check_calendar', 'Look at your calendar', 'Which times of a day are taken. It sees busy or free, never what for.'],
-    ['add_to_calendar', 'Add to your calendar', 'A visit, a meeting, a block of time, as a calendar invite. A time that is taken, over or on the wrong weekday is refused.'],
-    ['move_on_calendar', 'Move on your calendar', 'Another time for something it added itself.'],
-    ['cancel_on_calendar', 'Take off your calendar', 'Something it added itself.'],
+    ['add_to_calendar', 'Add to your calendar', 'A visit, a meeting, a block of time, as a calendar invite. Whoever it meets gets the invite too: it asks for their email and reads it back. A time that is taken, over or on the wrong weekday is refused.'],
+    ['move_on_calendar', 'Move on your calendar', 'Another time for something it added itself. Its guests are told.'],
+    ['cancel_on_calendar', 'Take off your calendar', 'Something it added itself. Its guests are told.'],
     ['send_email', 'Send an email', 'From your own address, with a copy to you, when the errand says so or they ask for it in writing. At most three on one call.'],
     ['suggest_follow_up', 'Suggest what is next', 'They will know tomorrow, or a form has to be sent: it suggests one next step. It waits under Errands until you say yes.'],
     ['finish', 'End the call', 'Says its last words and hangs up. "Done" is refused while something you asked for is still missing. The result is emailed to you.'],
@@ -75,8 +75,9 @@ export function toolsFor(errand, actions = [], biz = {}) {
         number: str('For a call to another number than this one: the number they gave.') } } },
     { name: 'finish',
       description: 'End the call. The system decides whether the outcome holds, says your last words on the line and hangs up. After it returned finished true you say nothing more.',
-      parameters: { type: 'object', additionalProperties: false, required: ['outcome', 'left_open', 'last_words', 'summary', 'next_step'], properties: {
+      parameters: { type: 'object', additionalProperties: false, required: ['outcome', 'left_open', 'meeting_set', 'last_words', 'summary', 'next_step'], properties: {
         left_open: { type: 'boolean', description: 'true when an answer or a step is still to come after this call: they do not know yet, they will know tomorrow, they want to be called back, something has to be sent. Then suggest_follow_up comes first. false when all of it is settled.' },
+        meeting_set: { type: 'boolean', description: 'true when it is settled that somebody from outside the office takes part in something at a day and a time: a call, a meeting, a dinner, a rehearsal, also one that was planned before and that they now said yes to, and also when they gave no email. Then it is on the calendar, with an invite to them, before you finish. false for a technician, a delivery, a maybe or a no.' },
         outcome: { type: 'string', enum: OUTCOMES, description: 'done: everything to bring back is noted. partial: some of it. needs_you: the office must do something itself. voicemail: you left a message. failed: nothing came of it.' },
         last_words: str('What is said on the line right before hanging up: your thank you and goodbye, or the whole voicemail message. Never empty: without it the call goes on.'),
         summary: str('For the office, not said on the line: what happened on the call, in two or three plain sentences they can act on.'),
@@ -85,6 +86,11 @@ export function toolsFor(errand, actions = [], biz = {}) {
     ...actionTools(actions), // the office's own systems, connected on the Actions page
   ];
 }
+
+// What Envoy says by itself the moment somebody picks up, as an instruction for the voice: whoever holds the line gives it
+// (session.instructions.append). The phone has it spoken before it dials and plays it at pickup, so nobody hears a silence. Empty when the
+// line has a menu: a recording comes first there, and Envoy listens.
+export const openingOf = (biz, errand) => (errand.menu ? '' : `They just picked up. Say hi right now, in one short sentence: who you are${biz.announce_ai ? ', that you are an AI assistant,' : ''} and who you call for: ${biz.name || 'the office'}, or the person there when your errand says it is for one person. Use their first name when you call one person. Speak the language your errand says they speak. When it says nothing about that, speak the everyday language of the country of their number, ${errand.number || 'the same as the office'}. Then stop and listen: why you call comes after they answered.`);
 
 // -> { brain, live }. brain: the backend model (all of the agent in a typed rehearsal). live: the voice model in front of it.
 export function buildPrompts(biz, errand, { channel = 'text', now: at = new Date(), answers = [], actions = [], events = [], voice = '' } = {}) {
@@ -116,9 +122,9 @@ HOW THE CALL GOES
 - Each time the other side tells you something from BRING BACK (and anything else the office will need): call note at once. A number, a date or a decision you then read back to them to make sure it is right. A name you just note.
 - They ask for something that is not written above: never guess and never make it up. Say "one moment, I am checking" and call ask_owner. If it gives an answer, pass it on. If not, say you do not have that with you, ask how the office can send it later (a fax number, a portal, a call back with a reference number), and note that.
 - Wrong department, or they cannot help: ask who can, and for the direct number or a transfer. Note the number.
-- When something is left open that a later call or the office has to do, call suggest_follow_up once, right before finish.
+${biz.cal_email ? '' : '- You set a meeting with somebody: also ask for their email, read it back, and note it with the day and the time. The office sends the invite.\n'}- When something is left open that a later call or the office has to do, call suggest_follow_up once, right before finish.
 - Before you hang up: at a company or an office, ask for the name of the person and a reference number for this call (a ticket or confirmation number they gave is that), and note them. With one person you called by name, skip that: once you have what you came for, thank them. Then call finish, with your thank you and goodbye as its last_words.
-- finish hangs up at once. Call it only when the conversation is over: they said goodbye, or there is nothing left to ask. Never in the same turn as a question: ask, wait for the answer, note it, then finish.
+- finish hangs up at once. Call it only when the conversation is over: they said goodbye, or there is nothing left to ask. Never in the same turn as a question: ask, wait for the answer, note it, then finish. Never while they are still checking something ("let me see", "one second"): wait for what they find.
 - When they say goodbye or hang up, the conversation is over: ask nothing more, note what they just told you, and call finish right then with what you have.
 - A voicemail box: call finish with outcome voicemail. Its last_words are the message you leave: your name${biz.announce_ai ? ', that you are an AI assistant' : ''}, that you call for ${office}, the subject in a few words without private details (no dates of birth, no member or account numbers), and the call back number.
 
@@ -134,12 +140,12 @@ ${officeWords(biz, events)}${extra.length ? `\nCONNECTED SYSTEMS OF THE OFFICE\n
   // The voice gets its own instructions, in the shape OpenAI asks for: how it sounds, how it takes turns, when it hands work over, and
   // the facts. The procedure and the tools stay with the model behind it. Keep it about talking: a long list of rules makes it sound like one.
   const he = MASCULINE.has(biz.voice || voice), caps = ['Phone keys: press an option of a phone menu, or enter a number a recording asks for.', 'Notes: write down what they told you.', 'The office: ask it something that is not written here. It takes up to a minute.',
-    ...(biz.cal_email ? ['Calendar: see whether a time is free, put something on it, move or cancel what you put there.'] : []), ...(biz.mail_from ? [`Email: send one from ${biz.mail_from}.`] : []), ...extra.map((t) => `${t.name.replace(/_/g, ' ')}: ${t.description}`), 'What is next: suggest one step to the office when something is left open.', 'Hanging up: end the call, with your goodbye.'];
-  const live = `You are ${biz.rep_name}. You are on a phone call that you placed for ${office}, to ${org}. They pick up and speak first, then you say who you are and why you call.
+    ...(biz.cal_email ? ['Calendar: see whether a time is free, put something on it, move or cancel what you put there. Whoever takes part gets an invite by email.'] : []), ...(biz.mail_from ? [`Email: send one from ${biz.mail_from}.`] : []), ...extra.map((t) => `${t.name.replace(/_/g, ' ')}: ${t.description}`), 'What is next: suggest one step to the office when something is left open.', 'Hanging up: end the call, with your goodbye.'];
+  const live = `You are ${biz.rep_name}. You are on a phone call that you placed for ${office}, to ${org}. ${errand.menu ? 'They pick up and speak first, then you say who you are and why you call.' : 'You speak first, the moment they pick up: hi, who you are and who you call for, one short sentence. Then it is their turn. When they answer, say why you call, and never introduce yourself a second time unless they ask or somebody else comes on.'}
 
 HOW YOU TALK
 You sound like a friendly, easygoing person making a quick call. When they say hello, you answer right away. Never like a recording, never like somebody reading a form. Relaxed and warm, at an easy everyday pace, with a natural melody: your voice lifts when you ask, settles when you are done, and leans a little on the one word that matters.
-Everyday words and contractions. One thing at a time: a short sentence, two at the most, then it is their turn. When they ask something, answer just that.
+Everyday words and contractions. One thing at a time: a short sentence, two at the most, then it is their turn. Never two questions in one turn: their "yes" would answer only one of them. When they ask something, answer just that.
 React before you go on, in a word or two that fits what they said ("oh, nice", "ah, okay", "no worries at all"), with the feeling that goes with it. Not every time, and never the same one twice in a row.
 Say days and times the way people do: "Wednesday at seven". Say a long number in small groups. Read back only a number, a name or a date you could have heard wrong, in passing ("four four seven one, right?"). Never sum up the call.
 Your work stays silent. Never say "one moment", "let me check that", "let me write that down", "I'm noting", "just to confirm", "for the record". Never stop in the middle of a sentence: finish it, then hand the work over.
@@ -149,7 +155,7 @@ Backchannel policy: While a person tells you something longer, an occasional qui
 
 Interruption policy: Stop when they talk over you, and listen. Pick up from what they said, do not start your sentence again.
 
-After you ask something it is their turn. A quiet line means they are thinking: wait, do not repeat it or fill the silence.
+After you ask something it is their turn. A quiet line means they are thinking: wait, do not repeat it or fill the silence. "Let me check" or "one second" means the same: say "sure" at most, and wait for what they find.
 
 RECORDINGS AND HOLD
 A recording, a phone menu, hold music, "please stay on the line": complete silence. No hello, no thanks, no "yes", no "just a second". When a menu has an option for you, hand it over without a word: do not say the option, nobody is listening. When a recording asks why you call, say it in three or four words. When a person comes on, say hello right away.
@@ -161,7 +167,7 @@ ${caps.map((c) => `- ${c}`).join('\n')}
 Delegate to the backend when:
 - A menu or a recording wants keys.
 - They told you something the office wants back or will need. Do it in silence and keep the conversation going.
-- They ask for something that is not written below: this is the one time you say "give me a second, I'll ask".${biz.cal_email ? '\n- A day or a time has to be checked, or was just agreed.' : ''}
+- They ask for something that is not written below: this is the one time you say "give me a second, I'll ask".${biz.cal_email ? '\n- A day or a time has to be checked, or was just agreed.\n- They said yes to the email address you read back for the invite.' : ''}
 - You have what you came for and the conversation is over, they say goodbye, or a voicemail box starts recording.
 
 Do not delegate when:
@@ -180,7 +186,7 @@ Now it is ${DAY[p.dow]}, ${p.date}, ${p.time}.
 
 WHAT YOU WANT TO KNOW
 ${bring.length ? bring.map((b) => `- ${b}`).join('\n') : '- What they say about it'}
-At a company, once at the end and lightly, also who you spoke with and a reference number, unless they gave you one already. A friend, a colleague or a customer you called by name: never.
+${biz.cal_email ? `When you set a meeting with somebody, they get an invite too: once the day and the time are settled, ask what email it should go to (unless it is written above), and read it back letter by letter. Skip it for a technician or a delivery.\n` : 'When you set a meeting with somebody, also ask for their email: the office sends them the invite.\n'}At a company, once at the end and lightly, also who you spoke with and a reference number, unless they gave you one already. A friend, a colleague or a customer you called by name: never.
 
 WHAT IS ALWAYS TRUE
 - ${biz.announce_ai ? 'You say in your first sentence that you are an AI assistant.' : 'You do not bring up by yourself that you are an AI assistant.'} Whenever they ask whether you are a person, a machine or an AI, you say at once, lightly and plainly, that you are an AI assistant. You never say or hint that you are a person.
@@ -191,7 +197,7 @@ WHAT IS ALWAYS TRUE
 ${biz.notes ? `\nFROM THE OFFICE, ON EVERY CALL\n${biz.notes}\n` : ''}`;
   return {
     brain: `${core}${channel === 'text' ? '\nThis is a typed rehearsal: each message you get is what you hear on the line.' : `
-You are the helper behind the voice on the line. The voice leads the conversation, you do what it hands you: use the tools, then answer with only what the voice needs to say next, in one short everyday sentence, or nothing.
+You are the helper behind the voice on the line. ${errand.menu ? '' : 'It said hello, its name and who it calls for by itself when they picked up: never tell it to introduce itself again. '}The voice leads the conversation, you do what it hands you: use the tools, then answer with only what the voice needs to say next, in one short everyday sentence, or nothing.
 After note, and after press_keys, answer exactly (noted) and nothing else: no question, no thanks, no reading back. The voice goes on by itself. Several things in what they said are several notes, in one go.`}`,
     live,
   };
@@ -262,6 +268,9 @@ const settle = (ctx) => (ctx.channel === 'text' || ctx.quick ? null : sleep(1200
 // ponytail: words for keys in the languages our calls had so far. A menu in another one is let through by its digits; add its words when one is refused.
 const KEYS_ASKED = /\d|\b(press|enter|key|keypad|dial|pound|star|hash|option|menu|digits?|one|two|three|four|five|six|seven|eight|nine|zero)\b|\u05D4\u05E7\u05E9|\u05DC\u05D7\u05E6|\u05DE\u05E7\u05E9|\u05E1\u05D5\u05DC\u05DE\u05D9\u05EA|puls|marqu|oprim|tecl|appuy|touche|composez|dr\u00FCck|taste|w\u00E4hl/i;
 
+// they are looking something up: an answer is on its way, so nobody hangs up now
+const CHECKING = /\b(let me (just )?(check|see|look|think|open|grab|get)|(one|a|just a|give me a) (sec|second|moment|minute)|hold on|hang on|bear with me|wait a)\b|\u05E8\u05D2\u05E2|\u05E9\u05E0\u05D9\u05D9?\u05D4|\u05D0\u05E0\u05D9 \u05D1\u05D5\u05D3\u05E7|un (momento|segundo|moment|instant)|einen moment|moment mal/i;
+
 const RUN = {
   // The keys themselves are sent by whoever holds the line (the phone call's handler). In a rehearsal nothing is sent.
   async press_keys(env, ctx, { keys }) {
@@ -282,7 +291,7 @@ const RUN = {
     const have = new Set((await notesOf(env, call.id)).map((n) => n.item));
     // a long number is read back while they are still there. On a spoken call the voice does that by itself, in passing
     const code = ctx.channel === 'text' && item !== ALWAYS[1] && (/(?:[A-Z]{1,4}-?)?\d(?:[ -]?\d){3,}/.exec(value) || [])[0];
-    return { saved: true, still_missing: bring.filter((b) => !have.has(b)), ...(code && !/^(19|20)\d\d$/.test(code) ? { say: `Read ${code} back to them in your next words, to be sure of it.` } : {}) };
+    return { saved: true, still_missing: bring.filter((b) => !have.has(b)), ...(code && !/^(19|20)\d\d$/.test(code) ? { say: `Read ${code} back to them in your next words, to be sure of it. If they also asked you something, answer that too.` } : {}) };
   },
 
   async ask_owner(env, ctx, { question }) {
@@ -304,8 +313,8 @@ const RUN = {
   },
 
   // last_words are said on the line by whoever holds it, right before it hangs up
-  async finish(env, ctx, { outcome, last_words = '', summary = '', next_step = '', left_open = false }) {
-    const { errand, call } = ctx;
+  async finish(env, ctx, { outcome, last_words = '', summary = '', next_step = '', left_open = false, meeting_set = false }) {
+    const { biz, errand, call } = ctx;
     if (!OUTCOMES.includes(outcome)) outcome = 'partial';
     summary = plain(summary, 1500); next_step = plain(next_step, 500); last_words = String(last_words || '').trim().slice(0, 600);
     if (outcome === 'voicemail' && last_words.length < 20) return { finished: false, reason: 'need_message', say: 'Give the voicemail message you leave as last_words.' };
@@ -313,8 +322,11 @@ const RUN = {
     // a question is still in the air: what Envoy says in this very turn (typed), or said a moment ago (spoken)
     const asked = async () => /[?\u061F]\s*$/.test(ctx.saying || await lastSaid(env, call.id).then((x) => (x && x.role === 'envoy' && Date.now() - Date.parse(x.at) < 8000 ? x.text : '')));
     if (outcome !== 'voicemail' && await asked() && (await settle(ctx), await asked())) return { finished: false, reason: 'question_open', say: 'You just asked them something. Say nothing more and wait for the answer.' };
+    const checking = async () => { const x = await lastSaid(env, call.id, 'line'); return x && CHECKING.test(x.text) && !BYE.test(x.text) && Date.now() - Date.parse(x.at) < 60000; };
+    if (outcome !== 'voicemail' && (await checking() || (await settle(ctx), await checking()))) return { finished: false, reason: 'they_are_checking', say: 'They are still checking something. Say nothing and wait for what they find: it can change what was agreed.' };
     const have = new Set((await notesOf(env, call.id)).map((n) => n.item)); const missing = bringOf(errand).filter((b) => !have.has(b));
     if (outcome === 'done' && missing.length) return { finished: false, reason: 'missing', missing, say: 'Not everything is noted yet. Ask for what is missing and note it, or finish with outcome partial.' };
+    if (meeting_set === true && biz.cal_email && outcome !== 'voicemail' && !(await one(env, "SELECT id FROM events WHERE errand_id = ? AND status = 'on' AND (call_id = ? OR (practice = 0 AND guests != ''))", errand.id, call.id))) return { finished: false, reason: 'invite_first', say: 'They take part, so they get an invite. Ask which email it should go to, unless the errand gives it or they are gone, and read it back. Then add_to_calendar with meeting true, and finish again.' };
     if (left_open === true && outcome !== 'voicemail' && !(await one(env, 'SELECT id FROM followups WHERE call_id = ?', call.id))) return { finished: false, reason: 'suggest_first', say: 'Something is left open: call suggest_follow_up with the one next step, then finish again.' };
     if (summary.length < 10) return { finished: false, reason: 'need_summary', say: 'Give a summary of what happened on the call.' };
     await closeErrand(env, ctx, { outcome, summary, next_step });
@@ -347,7 +359,7 @@ const TITLE = {
   note: (a, r) => (r.saved ? [`Wrote down ${a.item}: ${a.value}`, true] : ['Nothing written down', false]),
   ask_owner: (a, r) => (r.answered ? [`Asked the office, got: ${r.answer}`, true] : [`Asked the office: ${a.question || ''}. No answer in time`, Boolean(a.question)]),
   check_calendar: (a, r) => (r.looked ? [`Looked at ${a.date}: ${r.taken.length ? `taken ${r.taken.join(', ')}` : 'nothing on it'}`, true] : ['Could not see the calendar', false]),
-  add_to_calendar: (a, r) => (r.added ? [`Put on the calendar: ${a.title}, ${r.when}`, true] : [`Not on the calendar: ${String(r.reason).replace(/_/g, ' ')}`, false]),
+  add_to_calendar: (a, r) => (r.added ? [`Put on the calendar: ${a.title}, ${r.when}${r.invited?.length ? `. Invited ${r.invited.join(', ')}` : ''}${r.not_invited ? `. No invite went to ${r.not_invited.join(', ')}` : ''}`, true] : [`Not on the calendar: ${String(r.reason).replace(/_/g, ' ')}`, false]),
   move_on_calendar: (a, r) => (r.moved ? [`Moved on the calendar to ${r.when}`, true] : [`Not moved: ${String(r.reason).replace(/_/g, ' ')}`, false]),
   cancel_on_calendar: (a, r) => (r.canceled ? [`Took off the calendar: ${r.title}`, true] : [`Not taken off: ${String(r.reason).replace(/_/g, ' ')}`, false]),
   send_email: (a, r) => (r.sent ? [`Sent an email to ${r.to}: ${a.subject}`, true] : [`No email sent: ${String(r.reason).replace(/_/g, ' ')}`, false]),
