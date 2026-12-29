@@ -8,8 +8,8 @@ Made for the calls nobody has time for: the internet provider's support line, a 
 
 **Where it stands.** Writing errands, talking to Envoy in your browser (you play the other side, out loud, in the voice you pick) and the
 scripted phone lines of the test suite all work today. Real calls go out through a spare Android phone: the first ones were made on
-December 28, 2026, over USB, to people who picked up. A real phone menu, a long hold, the Phone Line app and the SIP trunk are built and
-**not proven on a live line yet**. Expect to debug your first real call.
+December 28, 2026, over USB, and the first two with the Phone Line app and no computer on December 29, all to people who picked up. The
+app has no public download yet. A real phone menu, a long hold and the SIP trunk are built and **not proven on a live line yet**. Expect to debug your first real call.
 
 ## What you get
 

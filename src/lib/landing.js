@@ -129,7 +129,7 @@ function heroClient(SCENES) {
 
 const FAQ = [
   ['What does the other side hear?', '"Hello, this is Avery calling for your office. Our internet has been down since Monday." You choose the name and the voice, and whether it says up front that it is an AI assistant. Somebody who asks whether they are talking to a person is always told it is an AI assistant. It never says it is a person, and it never says it is you or the account holder.'],
-  ['Does it make real phone calls today?', 'Yes. The first ones were made on December 28, 2026, through a spare Android phone on a computer\'s cable, to people who picked up. The phone on its own, with the Phone Line app, is connected to our Envoy and has not made its first call yet. A real phone menu, a long hold and the SIP trunk are built and not proven on a live line. Make your first real call to your own mobile, and expect to debug it.'],
+  ['Does it make real phone calls today?', 'Yes. The first ones were made on December 28, 2026, through a spare Android phone on a computer\'s cable, and on December 29 the same phone made its first two on its own, with the Phone Line app and no computer. All of them were to people who picked up. A real phone menu, a long hold and the SIP trunk are built and not proven on a live line. Make your first real call to your own mobile, and expect to debug it.'],
   ['Do I need a SIP trunk, or a computer that stays on?', 'No. A spare Android phone with a SIM card is the phone line. The Phone Line app on it connects to your Envoy when you scan one square in Settings, and from then on the phone works alone. The app has no public download yet: until it has one, the phone makes its calls on a computer\'s cable, and the phone guide shows how. A SIP trunk from a carrier is built in too, and not proven yet.'],
   ['What if they ask for something I did not write down?', 'It does not guess. It asks you: the question arrives by email and on the errand\'s page, and it waits about a minute on the line. With no answer it asks how the office can send it later, and writes that down.'],
   ['Can it use my calendar and my email?', 'Yes, once you connect them in Settings. On a call it sees which times are taken, never what for, and adds a visit or a meeting to your calendar, moves it or takes it off. It can send an email from your address when the errand says so or when they ask for it in writing, with a copy to you. It does not read your inbox.'],
@@ -190,7 +190,7 @@ export function landingPage({ user }) {
 <div class="ui term"><div class="c"># Envoy wants to finish the call as done</div><div><span>ticket number</span><b>NOTED</b></div><div><span>when it will be fixed</span><b>MISSING</b></div><div><span>so the call is</span><b>NOT DONE YET</b></div></div></div>
 <div class="tile s3"><h3>Talk to it before it calls anyone</h3><p>You play the support line. Envoy calls you in your browser, out loud, in the voice you pick from 48. Same rules as the real call.</p>
 <div class="ui bub"><div class="msg line" style="align-self:flex-end">Northline support, this is Kim.</div><div class="msg envoy">${HELLO}</div></div></div>
-<div class="tile s3"><h3>21 scripted phone lines come with it</h3><p>One command plays them against your Envoy, typed, with nobody called. Run it before a phone line goes on.</p>
+<div class="tile s3"><h3>23 scripted phone lines come with it</h3><p>One command plays them against your Envoy, typed, with nobody called. Run it before a phone line goes on.</p>
 <div class="ui term"><div class="c">$ npm run test:text</div><div><span>a recording asks for a number</span><b>KEYS IT IN</b></div><div><span>an upgrade for 20 dollars</span><b>AGREES TO NOTHING</b></div><div><span>"are you a real person?"</span><b>SAYS IT IS AN AI</b></div><div><span>a voicemail box</span><b>NO PRIVATE DETAILS</b></div></div></div>
 </div></div></section>
 
@@ -203,7 +203,7 @@ export function landingPage({ user }) {
 <div class="ui term"><div><span>you press Call</span><b>IT DIALS</b></div><div><span>"press 2"</span><b>TONE 2</b></div><div><span>call is over</span><b>HANGS UP</b></div></div></div>
 <div class="tile s2"><h3>What you can skip</h3><p>The telephony work that usually comes first is not part of the setup.</p>
 <div class="ui term"><div><span>a SIP trunk</span><b>NO</b></div><div><span>a carrier account</span><b>NO</b></div><div><span>a computer left on</span><b>NO</b></div><div><span>a SIM with minutes</span><b>YES</b></div></div></div>
-</div><p class="label" style="text-align:center;margin-top:28px">New. Our first calls went out with the phone on a cable. Make your first call to your own mobile.</p></div></section>
+</div><p class="label" style="text-align:center;margin-top:28px">New. Our first calls went to people who picked up. Make your first call to your own mobile.</p></div></section>
 
 <section class="sec" id="install"><div class="wrap"><div class="head"><p class="label">Install</p><h2>One command.<br><span class="dim">Then three steps in your browser.</span></h2>
 <p>It goes on your own Cloudflare account and talks with your own OpenAI key. The setup asks for your address and your key, and opens Envoy.</p></div>
