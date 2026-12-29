@@ -116,12 +116,14 @@ export function when({ biz, now: at }, { date, weekday, start, minutes }) {
 // An address heard on a call is read back first: the first try is held, and goes once they answered. One the errand gives is known.
 async function readBack(env, { call, errand }, to) {
   if (`${errand.goal} ${errand.details}`.toLowerCase().includes(to)) return true;
-  const bare = (s) => String(s).toLowerCase().replace(/\b(dot|at|dash|hyphen|underscore)\b/g, '').replace(/[^a-z0-9]/g, ''), said = (await all(env, "SELECT id, text FROM turns WHERE call_id = ? AND role = 'envoy' ORDER BY id", call.id)).find((t) => bare(t.text).includes(bare(to)));
+  const bare = (s) => String(s).toLowerCase().replace(/\b(dot|at|dash|hyphen|underscore)\b/g, '').replace(/[^a-z0-9]/g, ''), said = (await all(env, "SELECT id, text FROM turns WHERE call_id = ? AND role = 'envoy' AND at <= ? ORDER BY id", call.id, heardUntil(call))).find((t) => bare(t.text).includes(bare(to)));
   return answered(env, call, said || await held(env, call, 'read_it_back', `%"to":"${to}"%`));
 }
 // what a tool asked to have settled first, and whether they said anything after it
 const held = (env, call, reason, like = '%') => one(env, "SELECT id FROM turns WHERE call_id = ? AND role = 'tool' AND text IN ('send_email', 'add_to_calendar') AND data LIKE ? AND data LIKE ? ORDER BY id LIMIT 1", call.id, `%"${reason}"%`, like);
-const answered = async (env, call, turn) => Boolean(turn && await one(env, "SELECT id FROM turns WHERE call_id = ? AND role = 'line' AND id > ?", call.id, turn.id));
+const answered = async (env, call, turn) => Boolean(turn && await one(env, "SELECT id FROM turns WHERE call_id = ? AND role = 'line' AND id > ? AND at <= ?", call.id, turn.id, heardUntil(call)));
+// a finished call is not added to: words that a program writes into it afterwards were never said
+const heardUntil = (call) => (call.outcome && call.ended_at ? call.ended_at : '9999');
 const READ_BACK = { reason: 'read_it_back', say: 'Not sent yet. Read the address back letter by letter and wait for their yes. Then do this again.' };
 
 // the invite that puts an event on the calendar as it stands now, or takes it off
@@ -145,6 +147,8 @@ async function sendGuests(env, ctx, e, word, cancel = false, only = null) {
 }
 const told = (want, got) => (want.length ? { invited: got, ...(got.length < want.length ? { not_invited: want.filter((g) => !got.includes(g)), say: 'An invite did not go out. Note the address and say the office will send it.' } : {}) } : {});
 const taken = (r, a, b, but) => r.busy.filter((x) => !(but && x.id === but) && x.start < b && x.end > a);
+// a rehearsal never changes what a real call put on the calendar
+const change = (env, ctx, e, sql, ...b) => (ctx.dry && !e.practice ? null : run(env, sql, ...b));
 const mine = (env, ctx, id) => one(env, "SELECT * FROM events WHERE id = ? AND errand_id = ? AND status = 'on' AND (practice = 0 OR call_id = ?)", String(id || ''), ctx.errand.id, ctx.call.id);
 
 export const OFFICE_RUN = {
@@ -178,7 +182,7 @@ export const OFFICE_RUN = {
     const none = args.meeting === true && !guests.length ? { invited: [], nobody_invited: 'they gave no email' } : {};
     if (again) { // it is there already, and somebody more comes
       const e = { ...again, guests: [...again.guests.split(',').filter(Boolean), ...fresh].join(',') }, got = await sendGuests(env, ctx, e, 'Invitation', false, fresh);
-      await run(env, 'UPDATE events SET guests = ?, call_id = ?, updated_at = ? WHERE id = ?', [...again.guests.split(',').filter(Boolean), ...got].join(','), call.id, now(), e.id);
+      if (got.length) await change(env, ctx, again, 'UPDATE events SET guests = ?, updated_at = ? WHERE id = ?', [...again.guests.split(',').filter(Boolean), ...got].join(','), now(), e.id);
       return { added: true, event: e.id, ...said, already: true, ...told(fresh, got), ...none };
     }
     const e = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 10), title, note, place, guests: guests.join(','), there: there ? 1 : 0, start_at, end_at, seq: 0 };
@@ -197,7 +201,7 @@ export const OFFICE_RUN = {
     if (clash.length) return { moved: false, reason: 'taken', taken: spans(clash, t.a, t.b, biz.tz), say: 'That time is taken. Agree on another one.' };
     Object.assign(e, { start_at: new Date(t.a).toISOString(), end_at: new Date(t.b).toISOString(), seq: e.seq + 1 });
     const m = await send(env, ctx, e, 'Moved'); if (m.error) return { moved: false, reason: 'not_sent', say: 'The calendar did not take it. Note the new time instead.' };
-    await run(env, 'UPDATE events SET start_at = ?, end_at = ?, seq = ?, updated_at = ? WHERE id = ?', e.start_at, e.end_at, e.seq, now(), e.id);
+    await change(env, ctx, e, 'UPDATE events SET start_at = ?, end_at = ?, seq = ?, updated_at = ? WHERE id = ?', e.start_at, e.end_at, e.seq, now(), e.id);
     return { moved: true, event: e.id, when: sayWhen(new Date(t.a), biz.tz), minutes: t.len, ...told(e.guests.split(',').filter(Boolean), await sendGuests(env, ctx, e, 'New time')) };
   },
 
@@ -205,7 +209,7 @@ export const OFFICE_RUN = {
     const { biz } = ctx; if (!biz.cal_email) return { canceled: false, ...OFF };
     const e = await mine(env, ctx, event); if (!e) return { canceled: false, ...MISSING };
     e.seq += 1; const m = await send(env, ctx, e, 'Taken off your calendar', true); if (m.error) return { canceled: false, reason: 'not_sent', say: 'The calendar did not take it. Note that it is off.' };
-    await run(env, "UPDATE events SET status = 'canceled', seq = ?, updated_at = ? WHERE id = ?", e.seq, now(), e.id);
+    await change(env, ctx, e, "UPDATE events SET status = 'canceled', seq = ?, updated_at = ? WHERE id = ?", e.seq, now(), e.id);
     const got = await sendGuests(env, ctx, e, 'Canceled', true);
     return { canceled: true, event: e.id, title: e.title, ...(got.length ? { told: got } : {}) };
   },

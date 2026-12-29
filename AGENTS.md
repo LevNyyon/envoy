@@ -87,8 +87,8 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   Call for (`placeCall` keeps it as a row of `calls` in the state `waiting`, `/line/next` makes it `taken`, the voice door then
   takes only that row; 90 seconds without dialing and it ends as failed, `lapsed`). `npm run check:line` proves what a code opens
   and what it does not, with no model, no phone and nobody called. Run it after a change to `lineApi`, `placeCall` or `envoyApi`.
-  Built on 2026-12-28 for the Phone Line app (one app for AI Rep and Envoy, kept in AI Rep's `phone/app`); no call was made
-  through these doors yet. Say so if asked. `src/lib/qr.js` draws the square of the connect screen (the same file as AI Rep's:
+  Built for the Phone Line app (one app for AI Rep and Envoy, kept in AI Rep's `phone/app`). Its first two real calls through
+  these doors, with no computer, were on 2026-12-29. `src/lib/qr.js` draws the square of the connect screen (the same file as AI Rep's:
   change both).
 - The SIP path (`dial`, `call-session.js`) is built from OpenAI's documentation and was not yet proven on a live line when this was
   written. Say so if asked. The Android phone's bridge (`phone/bridge.mjs`, over USB) made its first real call on 2026-12-28: four

@@ -16,6 +16,12 @@ async function adb(...args) {
   return (await run('adb', ['-s', serial, ...args], { maxBuffer: 8 << 20 })).stdout;
 }
 
+// What the phone is, for AI Rep's Phone line page: { device: 'samsung SM-A075F', android: '16' }
+export async function about() {
+  const prop = async name => (await adb('shell', 'getprop', name)).trim();
+  return { device: `${await prop('ro.product.manufacturer')} ${await prop('ro.product.model')}`, android: await prop('ro.build.version.release') };
+}
+
 // { state: 'idle' | 'ringing' | 'dialing' | 'active', number }
 export async function call() {
   const dump = await adb('shell', 'dumpsys telephony.registry');
