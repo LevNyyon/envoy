@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// npm run setup: puts Envoy on your own Cloudflare account with your own OpenAI key, and opens it. Safe to run again: it updates.
+// npm run setup: puts Envoy on your own Cloudflare account and opens it. Safe to run again: it updates. The OpenAI account and its key are
+// step 2 of the setup in the browser, which shows how to make them.
 //   npm run setup -- [--domain envoy.example.com] [--name envoy] [--account <id>] [--login] [--openai] [--phone]
 //   --login   only opens the app with your install key
-//   --openai  asks for an OpenAI key again and puts it in place (a new key, or you skipped it the first time)
+//   --openai  asks for the OpenAI key here instead, and puts it in place
 //   --phone   asks for your SIP trunk (the phone line Envoy dials through) and puts it in place
 // Every question has a flag, so an AI agent can run this for you. The OpenAI key is the one thing it never takes from a flag:
 // type it at the prompt (it is not shown), or set OPENAI_API_KEY in the environment of this command.
@@ -54,10 +55,10 @@ const enter = (cfg, key) => {
 };
 if (o.login) { if (!existsSync('deploy.json') || !existsSync('.key')) die('Nothing is installed from this folder yet. Run: npm run setup'); enter(json('deploy.json'), json('.key').KEY); process.exit(); }
 
-// The OpenAI key: asked for once, tried against OpenAI on the spot, kept in .key and sent to Cloudflare as a secret. Never printed.
+// The OpenAI key, for --openai: tried against OpenAI on the spot, kept in .key and sent to Cloudflare as a secret. Never printed.
 async function openaiKey(models) {
   for (let tries = 0; tries < 3; tries++) {
-    const key = process.env.OPENAI_API_KEY || await secret('Paste your OpenAI API key (platform.openai.com, API keys). It is not shown as you paste. Enter alone skips it for now: ');
+    const key = process.env.OPENAI_API_KEY || await secret('Paste your OpenAI API key (platform.openai.com, API keys). It is not shown as you paste. Enter alone skips it: ');
     if (!key) return null;
     const r = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) }).catch(() => null);
     if (r && r.ok) {
@@ -114,10 +115,10 @@ save('deploy.json', cfg);
 const keys = existsSync('.key') ? json('.key') : { KEY: randomBytes(32).toString('base64url') };
 save('.key', keys);
 
-if (!keys.OPENAI_API_KEY || o.openai) {
-  step(old ? 'Your OpenAI key' : '5. Your OpenAI key');
+if (o.openai || (!keys.OPENAI_API_KEY && process.env.OPENAI_API_KEY)) {
+  step('Your OpenAI key');
   const k = await openaiKey([cfg.vars.LIVE_MODEL, cfg.vars.BRAIN_MODEL]);
-  if (k) { keys.OPENAI_API_KEY = k; save('.key', keys); } else console.log('No key for now. The app installs, and Envoy talks once you run: npm run setup -- --openai');
+  if (k) { keys.OPENAI_API_KEY = k; save('.key', keys); } else console.log('No key from here. In Envoy: Settings, OpenAI.');
 }
 
 // The phone line: a SIP trunk from a carrier (Telnyx, Twilio and others), reached over TLS with a user name and a password.
@@ -132,7 +133,7 @@ if (o.phone) {
   else { Object.assign(keys, line); save('.key', keys); console.log('Kept. It goes live with the install below.'); }
 }
 
-step(old ? 'Updating' : '6. Installing');
+step(old ? 'Updating' : '5. Installing');
 await must(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', 'deploy.json']);
 await must(['deploy', '-c', 'deploy.json', '--secrets-file', '.key']);
 const url = cfg.vars.BASE_URL;
@@ -150,6 +151,6 @@ for (let i = 0; ; i++) {
   if (i > 40) die('It is installed, but this computer does not see the address yet. A new one can take up to half an hour. Then run: npm run setup -- --login');
   process.stdout.write('.'); await pause(3);
 }
-console.log(`${health.model ? 'ok, and Envoy has its OpenAI key' : 'ok. No OpenAI key yet: npm run setup -- --openai'}${health.phone ? ', and a phone line' : '. No phone is connected right now: in Envoy, Settings, Phone line'}`);
+console.log(`${health.model ? 'ok, and Envoy has its OpenAI key' : 'ok. No OpenAI key yet: Envoy asks for it in the browser, and shows how to make one'}${health.phone ? ', and a phone line' : '. No phone is connected right now: in Envoy, Settings, Phone line'}`);
 if (old) console.log(`\nUpdated: ${url}/app\nTo open it with your key: npm run setup -- --login`);
-else { step('7. Envoy opens: say who it calls for and where the answers go, write the first errand, then talk to it. About five minutes.'); enter(cfg, keys.KEY); }
+else { step('6. Envoy opens: say who it calls for, connect OpenAI, look at your agent, say where the answers go, write the first errand.'); enter(cfg, keys.KEY); }

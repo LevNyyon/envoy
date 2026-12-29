@@ -20,7 +20,7 @@ import { validTz, toUtc, sayWhen } from './lib/time.js';
 import { keepFollowUp, openFollowUps, followUp, byToken, sayYes, sayNo, goAlone, dialable, OWN } from './lib/followups.js';
 import { openaiKey, setOpenaiKey, keyState } from './lib/keys.js';
 import { landingPage } from './lib/landing.js';
-import { setupPage, lineState } from './pages/setup.js';
+import { setupPage, lineState, openSteps, nextStep } from './pages/setup.js';
 import { overviewPage, errandPage, newErrandPage, listPage, notePage, answerPage, startPage, signinPage } from './pages/app.js';
 import { actionsPage } from './pages/actions.js';
 import { phonePage, linkPage } from './pages/phone.js';
@@ -74,9 +74,14 @@ async function saveStep(env, user, biz, n, f) {
   if (n === 1) {
     const name = t(f, 'name', 120); const tz = String(f.get('tz') || '');
     if (!name) return back({ msg: 'Give the office a name: Envoy says it on every call.', bad: true });
-    await run(env, 'UPDATE businesses SET name = ?, kind = ?, phone = ?, address = ?, tz = ?, about = ?, rep_name = ?, notes = ?, announce_ai = ?, step = MAX(step, 2) WHERE id = ?',
-      name, t(f, 'kind', 60), t(f, 'phone', 40), t(f, 'address', 200), validTz(tz) ? tz : biz.tz, t(f, 'about', 1500), t(f, 'rep_name', 30) || 'Avery', t(f, 'notes', 2000), f.get('announce_ai') ? 1 : 0, biz.id);
-    return biz.step > 3 ? to(1, '&msg=Saved.') : to(2);
+    await run(env, 'UPDATE businesses SET name = ?, kind = ?, phone = ?, address = ?, tz = ?, about = ?, rep_name = ?, announce_ai = ?, step = MAX(step, 2) WHERE id = ?',
+      name, t(f, 'kind', 60), t(f, 'phone', 40), t(f, 'address', 200), validTz(tz) ? tz : biz.tz, t(f, 'about', 1500), t(f, 'rep_name', 30) || 'Avery', f.get('announce_ai') ? 1 : 0, biz.id);
+    return biz.step > 3 ? to(1, '&msg=Saved.') : to(nextStep(user, 1));
+  }
+  if (n === 7) { // the agent: its voice and the owner's own rules. The prompts themselves are code (agent.js)
+    const voice = t(f, 'voice', 30).toLowerCase(); if (!VOICES.includes(voice)) return to(7, `&bad=1&msg=${encodeURIComponent('That is not one of the voices.')}`);
+    await run(env, 'UPDATE businesses SET voice = ?, notes = ? WHERE id = ?', voice, t(f, 'notes', 2000), biz.id);
+    return biz.step > 3 ? to(7, '&msg=Saved.') : to(nextStep(user, 7));
   }
   const email = cleanEmail(f.get('notify_email'));
   if (!email) return back({ msg: 'That is not an email address.', bad: true });
@@ -417,7 +422,7 @@ async function handle(req, env) {
   if (p === '/app') {
     const list = await all(env, `SELECT b.id, b.name, b.owner_email, b.step, (SELECT COUNT(*) FROM errands e WHERE e.business_id = b.id) errands, (SELECT COUNT(*) FROM errands e WHERE e.business_id = b.id AND e.status = 'needs_you') waiting FROM businesses b WHERE b.id NOT LIKE 'demo-%'${user.operator ? '' : ' AND b.owner_email = ?'} ORDER BY b.created_at DESC`, ...(user.operator ? [] : [user.email]));
     if (!list.length && !user.operator) return page(notePage({ title: 'Nothing here yet', text: 'No office is set up for your address. Ask whoever runs this Envoy to add you as the owner of yours.', user }));
-    if (list.length === 1) return go(`/b/${list[0].id}${list[0].step <= 3 ? `/setup?step=${list[0].step}` : ''}`);
+    if (list.length === 1) return go(`/b/${list[0].id}${list[0].step <= 3 ? '/setup' : ''}`);
     if (list.length) return page(listPage({ user, list }));
   }
   if (p === '/app' || (p === '/app/new' && m === 'POST')) { // the operator adds an office (the first one by itself)
@@ -454,7 +459,7 @@ async function handle(req, env) {
   if (m === 'GET' && !at[1]) user.many = (await one(env, `SELECT COUNT(*) n FROM businesses WHERE id NOT LIKE 'demo-%' AND id != ?${user.operator ? '' : ' AND owner_email = ?'}`, biz.id, ...(user.operator ? [] : [user.email]))).n > 0;
   const ex = /^\/e\/([a-z0-9-]{3,60})(\/.*)?$/.exec(rest); let errand = null;
   if (ex) { errand = await getErrand(env, biz.id, ex[1]); if (!errand) return gone('errand'); rest = ex[2] || ''; }
-  if (!VOICES.includes(biz.voice)) biz.voice = env.VOICE; // nothing chosen yet: the install's voice
+  const picked = VOICES.includes(biz.voice); if (!picked) biz.voice = env.VOICE; // nothing chosen yet: the install's voice
   if (at[1] && !errand && rest === '/voice' && m === 'POST') { // the voice of this office's Envoy, in rehearsals and on the phone
     const voice = String((await req.json().catch(() => ({}))).voice || '').toLowerCase();
     if (!VOICES.includes(voice)) return json({ error: 'That is not one of the voices.' }, 400);
@@ -512,10 +517,12 @@ async function handle(req, env) {
     if (rest === '/new') return page(newErrandPage({ user, biz, template: url.searchParams.get('t') || '', msg, bad }));
     if (rest === '/actions') return page(await actionsOf(env, user, biz, { msg, bad }));
     if (rest === '/setup') {
-      // on the way in: the step they reached. Afterwards it is Settings: five screens, the office first, and OpenAI for the operator
-      const step = Math.min(Math.max(1, +url.searchParams.get('step') || (biz.step > 3 ? 1 : biz.step)), biz.step > 3 ? (user.operator ? 6 : 5) : biz.step);
+      // on the way in: the step they reached. Afterwards it is Settings, the office first
+      const key = await keyState(env), ready = { key: Boolean(key.ends), agent: picked }, { may, first } = openSteps(biz, user, ready), asked = +url.searchParams.get('step'), step = may.includes(asked) ? asked : first;
       const errands = step === 4 ? await all(env, 'SELECT * FROM errands WHERE business_id = ? ORDER BY updated_at DESC LIMIT 50', biz.id) : [];
-      return page(setupPage(biz, step, { user, msg, bad, errands, errand: errands.find((e) => e.id === url.searchParams.get('e')) || errands[0], ...(step === 5 ? { proof: await calendarProof(env, biz), asOwn: maySendAs(env, biz.mail_from) } : step === 6 ? { ai: { key: await keyState(env), live: env.LIVE_MODEL, brain: env.BRAIN_MODEL, used: await one(env, "SELECT COUNT(CASE WHEN channel = 'phone' THEN 1 END) calls, COUNT(CASE WHEN channel != 'phone' THEN 1 END) rehearsals, COALESCE(SUM(CASE WHEN channel != 'text' AND ended_at IS NOT NULL THEN (julianday(ended_at) - julianday(COALESCE(answered_at, started_at))) * 1440 END), 0) minutes FROM calls WHERE started_at > ?", new Date(Date.now() - 30 * 86400000).toISOString()) } } : {}), line: Boolean(trunk(env)), template: url.searchParams.get('t') || '', sent: url.searchParams.get('sent') === '1' }));
+      const used = step === 6 ? await one(env, "SELECT COUNT(CASE WHEN channel = 'phone' THEN 1 END) calls, COUNT(CASE WHEN channel != 'phone' THEN 1 END) rehearsals, COALESCE(SUM(CASE WHEN channel != 'text' AND ended_at IS NOT NULL THEN (julianday(ended_at) - julianday(COALESCE(answered_at, started_at))) * 1440 END), 0) minutes FROM calls WHERE started_at > ?", new Date(Date.now() - 30 * 86400000).toISOString()) : null;
+      return page(setupPage(biz, step, { user, msg, bad, ready, errands, errand: errands.find((e) => e.id === url.searchParams.get('e')) || errands[0], ai: { key, live: env.LIVE_MODEL, brain: env.BRAIN_MODEL, used },
+        ...(step === 5 ? { proof: await calendarProof(env, biz), asOwn: maySendAs(env, biz.mail_from) } : step === 7 ? { actions: await getActions(env, biz.id) } : {}), line: Boolean(trunk(env)), template: url.searchParams.get('t') || '', sent: url.searchParams.get('sent') === '1' }));
     }
     return go(home);
   }
@@ -548,7 +555,7 @@ async function handle(req, env) {
     await run(env, 'UPDATE errands SET title = ?, org = ?, number = ?, goal = ?, details = ?, bring = ?, menu = ?, max_wait = ?, updated_at = ? WHERE id = ?', e.title || `${e.org}`, e.org, e.number, e.goal, e.details, e.bring, e.menu, e.max_wait, now(), errand.id);
     return go(`${home}/e/${errand.id}?${e.typed && !e.number ? 'bad=1&' : ''}msg=${encodeURIComponent(e.typed && !e.number ? 'Saved, but that is not a number Envoy can dial. Write it with the country and area code.' : 'Saved.')}`);
   }
-  if ((x = /^\/setup\/([12])$/.exec(rest))) return saveStep(env, user, biz, +x[1], f);
+  if ((x = /^\/setup\/([127])$/.exec(rest))) return saveStep(env, user, biz, +x[1], f);
   if (rest === '/next/mode') { // ask or auto. Turning it to auto is a yes to the calls that wait
     if (user.machine) return json({ error: 'A person chooses that, in the app.' }, 403); const auto = f.get('mode') === 'auto'; let n = 0;
     await run(env, 'UPDATE businesses SET next_mode = ? WHERE id = ?', auto ? 'auto' : 'ask', biz.id);
@@ -561,12 +568,12 @@ async function handle(req, env) {
     const r = await answerNext(env, biz, n, x[2] === 'yes', f); if (r.error) return go(`${home}?bad=1&msg=${encodeURIComponent(r.error)}#suggested`);
     return go(`${r.errand ? `${home}/e/${r.errand}` : home}?msg=${encodeURIComponent(r.said)}`);
   }
-  if (rest === '/setup/6') { // Settings, OpenAI: another key, or back to the installer's. The operator only
+  if (rest === '/setup/6') { // OpenAI: its first key, another one, or back to the installer's. The operator only
     if (!user.operator || user.machine) return go(`${home}/setup?step=1`); const say = (msg, bad) => go(`${home}/setup?step=6&${bad ? 'bad=1&' : ''}msg=${encodeURIComponent(msg)}`);
     if (f.get('do') === 'back') { await setOpenaiKey(env, ''); return say('Back to the key from the installer.'); }
     const key = t(f, 'key', 400); if (!/^sk-[\x21-\x7e]{17,}$/.test(key)) return say('That does not look like an OpenAI key. It starts with sk-.', true);
     const r = await openai.call(env, { op: 'check', key, model: env.BRAIN_MODEL, models: [env.LIVE_MODEL, env.BRAIN_MODEL] }); // tried before it is kept: a wrong key would stop every call
-    if (r.error) return say(`${r.reason === 'key' ? 'OpenAI does not know that key.' : 'OpenAI did not answer.'} The old one stays.`, true);
+    if (r.error) return say(`${r.reason === 'key' ? 'OpenAI does not know that key.' : 'OpenAI did not answer.'} ${(await keyState(env)).ends ? 'The old one stays.' : 'Nothing was saved.'}`, true);
     await setOpenaiKey(env, key); return say(!r.credit ? 'Saved, but that account has no credit left. Add some at OpenAI.' : r.missing.length ? `Saved, but this key can not use ${r.missing.join(' and ')}.` : 'Saved. The new key works, every call uses it from now on.', !r.credit || r.missing.length > 0);
   }
   if (rest === '/setup/5') { // Settings, Calendar and email: one form each, or its Disconnect button

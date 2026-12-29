@@ -7,13 +7,14 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 **If the person says "set me up"**
 1. Node 22 or newer. `npm run setup` installs the rest.
 2. Tell them what it needs before you start: their domain on their Cloudflare account, the Workers Paid plan (5 dollars a month, for the
-   emails), and an OpenAI API key that can use the models in `wrangler.json` (`LIVE_MODEL`, `BRAIN_MODEL`).
+   emails), and a card for an OpenAI API account (5 dollars of credit is the least; a ChatGPT plan does not count). No account yet is fine:
+   step 2 in the browser shows how to make it.
 3. Ask them one thing: the address they want, like `envoy.theircompany.com`. Then `npm run setup -- --domain <address>`. With several
    Cloudflare accounts it lists them: ask, then add `--account <id>`. It opens a Cloudflare login in their browser when needed, and says so
    when something is theirs to do (adding the domain): then run it again, it goes on where it stopped.
-4. **The OpenAI key and the phone line's password are theirs to type.** Never ask for them in the chat, never print `.key`. Run by you,
-   the installer skips them: tell them to run `npm run setup -- --openai` (and later `-- --phone`) in their own terminal.
-5. The app opens in their browser: the office, the email, the first errand, then they talk to it.
+4. **The OpenAI key and the phone line's password are theirs to type.** Never ask for them in the chat, never print `.key`. The OpenAI
+   key goes in at step 2 in the browser. The SIP password: tell them to run `npm run setup -- --phone` in their own terminal.
+5. The app opens in their browser: the office, OpenAI, the agent, the email, the first errand, then they talk to it.
 6. Then `npm run test:text`: 23 scripted phone lines against two demo offices. Nobody is called. Show them what failed, if anything.
 
 **If the person says "connect my phone" or "call it through my phone"** (the prompts on the `/phone` page say the same)
@@ -27,7 +28,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 |---|---|
 | `/start` | Login with the install key (`npm run setup -- --login` opens it with the key after the #). That person is the operator and sees every office |
 | `/signin` | An office's owner (named by the operator in Settings, Email) gets a link by email and sees only their office |
-| `/app` | Opens the office. An install is one office unless its operator adds more (Settings, Your office): only then is it a list, and the office's name in the header leads to it. The text suite's demo offices (ids `demo-...`) are fixtures and show in no list; they open by their address. The menu: Errands, Actions, Settings (Setup's name once the three steps are done: office, email, phone line, voice, calendar and sending). Talking to it lives under Settings, Voice, never on an errand; the header also says whether a phone is connected. `/b/<id>`: the errands. `/b/<id>/e/<errand>`: one errand with its Call button and its past phone calls: each opens to its result, what was done with it, the transcript and the log of actions side by side |
+| `/app` | Opens the office. An install is one office unless its operator adds more (Settings, Your office): only then is it a list, and the office's name in the header leads to it. The text suite's demo offices (ids `demo-...`) are fixtures and show in no list; they open by their address. The menu: Errands, Actions, Settings (Setup's name once the steps are done: office, email, phone line, the agent, voice, calendar and sending, OpenAI). Talking to it lives under Settings, Voice, never on an errand; the header also says whether a phone is connected. `/b/<id>`: the errands. `/b/<id>/e/<errand>`: one errand with its Call button and its past phone calls: each opens to its result, what was done with it, the transcript and the log of actions side by side |
 | `POST /api/b/<id>/e/<errand>/chat` | One typed line of the other side: `{ text, call_id? }` in, `{ call_id, reply, tools, over }` out. Header `x-envoy-key: <install key>` |
 | `POST /b/<id>/e/<errand>/call` | Places the real call: through the office's own phone when one is connected (it waits for that phone), otherwise through the SIP trunk (`npm run setup -- --phone`) |
 | `POST /api/b/<id>/line/code` | The operator makes an office's line code (the button "Connect a phone" in Settings does the same, as a square to scan). Shown once. The Phone Line app on the phone sends its secret half as `x-envoy-line`: that opens this office's `POST /line/hello`, `/line/bye` (the phone disconnects itself: the code stops), `/line/next` (the call that waits for it, handed out once) and the voice doors of that call, and nothing else |
@@ -106,6 +107,10 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   pieces are in `src/pages/setup.js` (`head`, `acts`, `ticks`, `see`), the machine is `src/lib/stage.js` (the same file as AI
   Rep's: change both), and what it acts out is `src/pages/setup-scenes.js`: change a step's words and change its scene too.
   A connect screen holds only the thing, one line and the wait.
+- **The setup makes the whole agent.** Its steps are `WAY` in `src/pages/setup.js`, a screen keeps its number (`?step=`) in Setup and in
+  Settings. The OpenAI step starts at making the account, and its four checks come from `/api/openai`. The agent step shows the real prompts,
+  from `buildPrompts` with `[brackets]` for the errand: never write a second copy of a prompt for a page. The owner's rules (`notes`)
+  are saved there and nowhere else; the voice also under Settings, Voice. OpenAI's own button names were read on its help pages on 2026-12-29: check them when a person gets stuck.
 - Text shown to people: plain words, no em or en dashes.
 
 **Run it here**: copy `.dev.vars.example` to `.dev.vars` (add your own `OPENAI_API_KEY` there to talk to it), `npm install`,

@@ -41,8 +41,8 @@ You need:
 2. A [Cloudflare](https://dash.cloudflare.com/sign-up) account with **your domain on it**. Envoy's emails go out from your domain. If you
    bought it somewhere else you can keep it there: add it to Cloudflare (free) and set the two name servers it gives you.
 3. The **Workers Paid** plan on that account, 5 dollars a month for everything on it. Without it Cloudflare does not send the emails.
-4. An **OpenAI API key** ([platform.openai.com](https://platform.openai.com/api-keys)) whose project can use the two models named in
-   `wrangler.json`: `LIVE_MODEL` for the voice and `BRAIN_MODEL` for the thinking. OpenAI bills your key for what your calls use.
+4. A bank card for an **OpenAI API account**. No account yet is fine: step 2 of the setup shows how to make it. OpenAI bills it for what
+   your calls use, separately from a ChatGPT plan, and the least credit it sells is 5 dollars.
 
 ```bash
 git clone https://github.com/LevNyyon/envoy
@@ -50,15 +50,35 @@ cd envoy
 npm run setup
 ```
 
-It logs you in to Cloudflare and asks for two things: the address you want, like `envoy.yourcompany.com`, and your OpenAI key (not shown
-as you paste it, tried against OpenAI on the spot). It installs everything and opens Envoy. There, about five minutes:
+It logs you in to Cloudflare and asks for one thing: the address you want, like `envoy.yourcompany.com`. It installs everything and opens
+Envoy. There, one screen a step, each one acted out next to it:
 
 1. **Your office**: the name it says on every call, a call back number, and the numbers every line asks for (an account number, a tax ID).
-2. **Email**: where the results go. A test email goes out.
-3. **First errand**: start from a support call, a wrong charge or a late order. Its page has the Call button. To hear Envoy first, talk to it under Settings, Voice.
+2. **OpenAI**: make the account, buy credit, make the key and paste it. The page tries it and ticks four things: OpenAI knows the key, the
+   account has credit, and it can use both models.
+3. **The agent**: pick its voice, write your own rules, and read the prompts it is made of (see [The voice agent](#the-voice-agent)).
+4. **Email**: where the results go. A test email goes out.
+5. **First errand**: start from a support call, a wrong charge or a late order. Its page has the Call button. To hear Envoy first, talk to it under Settings, Voice.
 
 **Or let your AI agent do it.** Open the folder in Claude Code, Codex, Cursor or any capable coding agent on your computer and say
-"set me up". `AGENTS.md` tells it how. It never asks you for the OpenAI key in the chat: you type that one yourself.
+"set me up". `AGENTS.md` tells it how. It never asks you for the OpenAI key in the chat: you paste that one yourself, in
+step 2 in your browser.
+
+## The voice agent
+
+There is nothing to build at OpenAI. Envoy hands it the whole agent at the start of every call:
+
+| Part | What it is | Where |
+|---|---|---|
+| The voice | `LIVE_MODEL` (`gpt-live-1.2`): talks and listens. Its prompt is about how it sounds, when it waits, and what it may say | `live` in `buildPrompts` |
+| The brain | `BRAIN_MODEL` (`gpt-6-luna`): decides and uses the tools. Its prompt is the procedure of a call: menus, hold, what to bring back, what is never said | `brain` in `buildPrompts` |
+| The first sentence | said the moment they pick up | `openingOf` |
+| The tools | press keys, write down, ask you, the calendar, email, hang up, and your own actions. Each one is code that checks what it is given | `toolsFor` and `RUN` |
+
+All of it is in [`src/lib/agent.js`](src/lib/agent.js), written from your office, your rules and the errand. **Settings, The agent** shows the
+prompts as your own calls get them, with a button to copy each, and is where you pick the voice and write your rules ("Never agree to a
+new charge"). To change how it works beyond that, the same screen has a prompt for your own AI assistant. The models are named in
+`wrangler.json`.
 
 ## Talk to it
 
@@ -173,7 +193,7 @@ curl -X POST https://<your envoy>/api/b/<office>/next \
 
 ### The OpenAI key
 
-**Settings, OpenAI** (whoever installed it) shows whether the key works, whether the account has credit, the tokens it can use a minute
+It goes in at step 2 of the setup. Later, **Settings, OpenAI** (whoever installed it) shows whether the key works, whether the account has credit, the tokens it can use a minute
 and what Envoy used in 30 days, and takes a new key. A new key is tried before it is kept. The money left on the account shows only at
 OpenAI.
 
@@ -201,7 +221,7 @@ one. `GET` and `POST /api/b/<office>/office` read and set `{ calendar, feed, sen
 | `/signin` | An office's owner (named by the operator in Settings, Email) gets a link by email and sees only their office |
 | `/app` | Your office. With several offices, the list of them. `/b/<id>`: its errands and what waits for you |
 | `/b/<id>/e/<errand>` | One errand: the Call button, its past calls (result, transcript, log of actions), the errand itself |
-| `/b/<id>/setup` | Settings: the office, the email, the phone line, the voice, the calendar and the address it sends from, the OpenAI key |
+| `/b/<id>/setup` | Setup, and afterwards Settings: the office, the email, the phone line, the agent and its prompts, the voice, the calendar and the address it sends from, the OpenAI key |
 
 ## Run it on your computer
 

@@ -94,7 +94,7 @@ export default {
 
   async call(env, { op = 'webrtc', ...input } = {}) {
     env = Object.create(env, { OPENAI_API_KEY: { value: input.key || await openaiKey(env) } }); // the operator's own from Settings, or the installer's
-    if (!env.OPENAI_API_KEY) return { error: 'openai: OPENAI_API_KEY is not set' };
+    if (!env.OPENAI_API_KEY) return { error: 'openai: OPENAI_API_KEY is not set', reason: 'none' };
     if (!OPS[op]) return { error: `openai: unknown op ${op}` };
     try {
       return await OPS[op](env, input);

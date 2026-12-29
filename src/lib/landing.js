@@ -206,12 +206,12 @@ export function landingPage({ user }) {
 <div class="ui term"><div><span>a SIP trunk</span><b>NO</b></div><div><span>a carrier account</span><b>NO</b></div><div><span>a computer left on</span><b>NO</b></div><div><span>a SIM with minutes</span><b>YES</b></div></div></div>
 </div><p class="label" style="text-align:center;margin-top:28px">New. Our first calls went to people who picked up. Make your first call to your own mobile.</p></div></section>
 
-<section class="sec" id="install"><div class="wrap"><div class="head"><p class="label">Install</p><h2>One command.<br><span class="dim">Then three steps in your browser.</span></h2>
-<p>It goes on your own Cloudflare account and talks with your own OpenAI key. The setup asks for your address and your key, and opens Envoy.</p></div>
+<section class="sec" id="install"><div class="wrap"><div class="head"><p class="label">Install</p><h2>One command.<br><span class="dim">Then five steps in your browser.</span></h2>
+<p>It goes on your own Cloudflare account and talks through your own OpenAI account. No OpenAI account yet? The setup shows you how to make one.</p></div>
 <div class="cmd"><span>$ </span>git clone ${REPO}<br><span>$ </span>cd envoy<br><span>$ </span>npm run setup</div>
-<div class="needs"><span><b>Node 22</b></span><span><b>Cloudflare</b> with your domain</span><span><b>Workers Paid</b> 5 dollars a month</span><span><b>OpenAI</b> API key</span><span><b>An Android phone</b> with a SIM, for real calls</span></div>
-<div class="how"><div><b>01 · YOU</b><h3>Run the setup</h3><p>It logs you in to Cloudflare, asks for your address and your OpenAI key, and installs.</p></div>
-<div><b>02 · YOU</b><h3>Say who it calls for</h3><p>Your office, the numbers every line asks for, and the email the answers go to.</p></div>
+<div class="needs"><span><b>Node 22</b></span><span><b>Cloudflare</b> with your domain</span><span><b>Workers Paid</b> 5 dollars a month</span><span><b>OpenAI</b> account, from 5 dollars</span><span><b>An Android phone</b> with a SIM, for real calls</span></div>
+<div class="how"><div><b>01 · YOU</b><h3>Run the setup</h3><p>It logs you in to Cloudflare, asks for the address you want, and installs.</p></div>
+<div><b>02 · YOU</b><h3>Build your agent</h3><p>Say who it calls for, connect OpenAI, pick a voice, write your own rules. You see the prompts it is made of.</p></div>
 <div><b>03 · YOU</b><h3>Write an errand, talk to it</h3><p>You play the other side, out loud. When it gets something wrong, you fix the errand, not a prompt.</p></div>
 <div><b>04 · YOU</b><h3>Connect a phone</h3><p>A spare Android phone with a SIM card. Scan one square with the Phone Line app. Then every errand has a Call button.</p></div></div></div></section>
 

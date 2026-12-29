@@ -91,7 +91,7 @@ export function overviewPage({ user, biz, errands, asks, msg, bad, line, next = 
   const body = `<div class="row spread"><div><h1>${esc(biz.name || 'Your office')}</h1><div class="row" style="margin-top:8px">${pill(`Reports to ${biz.results_to || 'nobody yet'}`, biz.results_to ? 'good' : 'warm')}${line ? pill('Phone line connected', 'good') : pill('No phone line yet: rehearsals only', 'warm')}</div></div>
 <a class="btn" href="/b/${biz.id}/new">New errand</a></div>
 ${msg ? `<div class="note ${bad ? 'bad' : 'ok'}">${esc(msg)}</div>` : ''}
-${biz.step <= 3 ? `<div class="note warm">Setup is not finished. <a href="/b/${biz.id}/setup?step=${biz.step}">Continue where you stopped</a></div>` : ''}
+${biz.step <= 3 ? `<div class="note warm">Setup is not finished. <a href="/b/${biz.id}/setup">Continue where you stopped</a></div>` : ''}
 <div class="stats"><div class="stat"><span class="micro">Errands</span><b>${errands.length}</b></div><div class="stat"><span class="micro">Waiting for you</span><b>${wait.length + asks.length + next.length}</b></div><div class="stat"><span class="micro">Complete</span><b>${errands.filter((e) => e.status === 'done').length}</b></div></div>
 ${biz.step > 3 ? suggested(biz, next) : ''}
 ${asks.length || wait.length ? `<div class="sech">Waiting for you</div>
@@ -138,7 +138,7 @@ ${past.length ? past.map((c, i) => pastCall(c, { biz, errand, turns: by.get(c.id
 
 export function listPage({ user, list }) {
   const body = `<div class="row spread"><h1>Offices</h1>${user.operator ? post('/app/new', 'Add an office', '') : ''}</div>
-${list.map((b) => `<a class="card" style="display:block;text-decoration:none" href="/b/${b.id}${b.step <= 3 ? `/setup?step=${b.step}` : ''}"><div class="row spread"><span><span class="t">${esc(b.name || 'New office')}</span> <span class="small muted">${esc(b.owner_email || '')}</span></span><span class="row">${b.step <= 3 ? pill(`Setup ${b.step} of 3`, 'warm') : pill(`${b.errands} errands`)}${b.waiting ? pill(`${b.waiting} need you`, 'hot') : ''}</span></div></a>`).join('')}`;
+${list.map((b) => `<a class="card" style="display:block;text-decoration:none" href="/b/${b.id}${b.step <= 3 ? '/setup' : ''}"><div class="row spread"><span><span class="t">${esc(b.name || 'New office')}</span> <span class="small muted">${esc(b.owner_email || '')}</span></span><span class="row">${b.step <= 3 ? pill('Setup not finished', 'warm') : pill(`${b.errands} errands`)}${b.waiting ? pill(`${b.waiting} need you`, 'hot') : ''}</span></div></a>`).join('')}`;
   return shell({ title: 'Offices', user, body });
 }
 

@@ -1,7 +1,8 @@
-// Onboarding, three steps, one screen each: the office Envoy calls for, the email its answers go to, the first errand.
-// Afterwards it is called Settings, five screens: the office, the email, the phone line, the voice (pick it and talk to it), the calendar and the
-// address its calls may use. Whoever runs the install has one more: OpenAI, its key and what is left of it. Each is one form; index.js saves it and
-// comes back here with the next step (or the same one and a message).
+// Onboarding, one screen a step: the office Envoy calls for, the OpenAI account it talks through (whoever runs the install), the agent
+// itself (its voice, the owner's rules and the prompts it is made of), the email its answers go to, the first errand.
+// Afterwards it is called Settings: the office, the email, the phone line, the agent, the voice (talk with it), the calendar and the address
+// its calls may use, and OpenAI for whoever runs the install. Each is one form; index.js saves it and comes back here with the next step (or
+// the same one and a message). A screen keeps its number in both (?step=): WAY and SETTINGS say which ones there are and in what order.
 // Every screen is drawn the way the phone guide at /phone is. Left, one card: where you are, the title, why, the numbered things
 // to do, the checks the page ticks by itself, "You should now see", one main button. Right: a computer or a phone that acts the
 // step out (src/lib/stage.js plays the scenes of setup-scenes.js). Nothing is folded away: a setting is a visible part of a step,
@@ -10,6 +11,7 @@ import { esc, shell, pill, lineState, APP_SOURCE } from '../lib/ui.js';
 import { TEMPLATES, errandForm, templateRow } from './app.js';
 import { rehearseWidget, rehearseScript } from './try.js';
 import { qrSvg } from '../lib/qr.js';
+import { buildPrompts, toolsFor, openingOf, VOICES } from '../lib/agent.js';
 import { stage, stageScript, STAGE_CSS } from '../lib/stage.js';
 import { scenes } from './setup-scenes.js';
 
@@ -29,8 +31,16 @@ ${qrSvg(`${lineCode.split('/api/b/')[0]}/phone/link#${encodeURIComponent(lineCod
 <script>const t=setInterval(async()=>{try{const r=await(await fetch('/api/b/${id}/line')).json();if(!r.connected)return;clearInterval(t);document.getElementById('linedev').textContent=r.device||'Android phone';document.getElementById('linewait').hidden=true;document.getElementById('linedone').hidden=false}catch{}},3000)</script>`;
 }
 
-export const STEPS = ['Your office', 'Email', 'First errand'];
-const SETTINGS = ['Your office', 'Email', 'Phone line', 'Voice', 'Calendar and sending', 'OpenAI']; // what Setup becomes once the three steps are done: Settings
+const NAME = { 1: 'Your office', 2: 'Email', 3: 'First errand', 4: 'Voice', 5: 'Calendar and sending', 6: 'OpenAI', 7: 'The agent' };
+const WAY = [1, 6, 7, 2, 3], SETTINGS = [1, 2, 3, 7, 4, 5, 6], forWhom = (list, user) => list.filter((n) => n !== 6 || user.operator); // the OpenAI account is the operator's
+const nameOf = (biz, n) => (biz.step > 3 && n === 3 ? 'Phone line' : NAME[n]); // the first errand is written once: its place is the phone line's afterwards
+export const nextStep = (user, n) => { const w = forWhom(WAY, user); return w[w.indexOf(n) + 1]; };
+// ready: what is behind them, on the way in ({ key: OpenAI has its key, agent: the agent was saved }). -> the screens they may open, and the one to open first
+export function openSteps(biz, user, ready) {
+  if (biz.step > 3) return { may: forWhom(SETTINGS, user), first: 1 };
+  const may = forWhom(WAY, user).filter((n) => n === 1 || (n > 3 ? biz.step > 1 : n <= biz.step));
+  return { may, first: biz.step === 1 ? 1 : may.includes(6) && !ready.key ? 6 : !ready.agent ? 7 : biz.step };
+}
 const KINDS = ['Small business', 'Home services', 'Shop or restaurant', 'Property management', 'Law or accounting office', 'Medical or dental practice', 'Therapy or wellness', 'Pharmacy', 'Household', 'Other'];
 const ZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii'], ['America/Toronto', 'Toronto'], ['Europe/London', 'London'], ['Europe/Berlin', 'Central Europe'], ['Asia/Jerusalem', 'Israel'], ['Australia/Sydney', 'Sydney']];
 const field = (label, name, value, extra = '') => `<label>${label}</label><input type="text" name="${name}" value="${esc(value)}" ${extra}>`;
@@ -44,9 +54,10 @@ const GUIDE = `.g{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32p
 .ticks{margin:18px 0 14px;padding:0;list-style:none;display:grid;gap:6px;font-size:14px}.ticks li{display:grid;grid-template-columns:20px 1fr;gap:8px;align-items:center;color:var(--mute)}
 .ticks li::before{content:'';width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line);font-size:11px;line-height:1;display:grid;place-items:center}.ticks li.yes{color:var(--ink)}.ticks li.yes::before{content:'\\2713';border-color:var(--green);background:var(--green);color:#fff}
 .see{border-left:3px solid var(--line);background:var(--paper);border-radius:0 10px 10px 0;padding:12px 16px;margin:0 0 20px}.see.on{border-left-color:var(--green);background:var(--greenbg)}.see div{margin-top:4px}
+.acts .prompt{font:400 12px/1.55 'JetBrains Mono',ui-monospace,monospace;height:180px;resize:vertical;margin:0}.acts .pt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 6px}.acts .pt .link{flex:none}.acts .tools{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 0}.acts .tools code{font-size:11px}
 .hint{font-size:13px;color:var(--mute);margin:16px 0 0}
 @media (max-width:860px){.g{grid-template-columns:minmax(0,1fr)}.g .card{padding:20px 18px}}`;
-const head = (biz, n, title, why) => `<p class="micro">${biz.step > 3 ? `Settings / ${SETTINGS[n - 1]}` : `Step ${n} of ${STEPS.length} / ${STEPS[n - 1]}`}</p><h1>${title}</h1><p class="lead">${why}</p>`;
+const head = (biz, n, title, why) => `<p class="micro">${biz.step > 3 ? `Settings / ${nameOf(biz, n)}` : `Step ${biz.way.indexOf(n) + 1} of ${biz.way.length} / ${nameOf(biz, n)}`}</p><h1>${title}</h1><p class="lead">${why}</p>`;
 const acts = (list) => `<ol class="acts">${list.map((a) => `<li><div>${a}</div></li>`).join('')}</ol>`;
 // a check the page ticks by itself from what is typed: [field, rule, label, needed to go on]
 const ticks = (list, extra = '') => `<ul class="ticks">${list.map(([name, rule, label, need]) => `<li data-tick="${name}" data-rule="${rule}"${need ? ' data-need="1"' : ''}><span>${label}${need ? '' : ' <span class="muted small">optional</span>'}</span></li>`).join('')}${extra}</ul>`;
@@ -82,11 +93,10 @@ ${acts([field('Type the name of the office or business', 'name', biz.name, 'requ
     `${field("Check the assistant's name", 'rep_name', biz.rep_name, 'maxlength="30"')}<label class="check" style="margin-top:10px"><input type="checkbox" name="announce_ai"${biz.announce_ai ? ' checked' : ''}> Say that it is an AI assistant when it introduces itself</label>
 <p class="small muted" style="margin:4px 0 0">Either way, somebody who asks whether they are talking to a person is told it is an AI assistant. It never says it is a person.</p>`,
     ...(done ? [field('The address of the office <span class="muted">optional</span>', 'address', biz.address, 'maxlength="200"'),
-      `<label>The time zone</label><select name="tz">${[...(ZONES.some(([z]) => z === biz.tz) ? [] : [[biz.tz, biz.tz]]), ...ZONES].map(([z, l]) => `<option value="${z}"${z === biz.tz ? ' selected' : ''}>${esc(l)} (${z})</option>`).join('')}</select>`,
-      `<label>Always or never <span class="muted">optional. In your own words, for every call</span></label><textarea name="notes" maxlength="2000" placeholder="Never agree to a new plan or a new charge. Always ask for a reference number.">${esc(biz.notes)}</textarea>`] : [])])}
-${done ? '' : `<input type="hidden" name="tz" id="tz" value="${esc(biz.tz)}" data-auto="${biz.step <= 1 ? 1 : 0}"><input type="hidden" name="address" value="${esc(biz.address)}"><input type="hidden" name="notes" value="${esc(biz.notes)}">`}
+      `<label>The time zone</label><select name="tz">${[...(ZONES.some(([z]) => z === biz.tz) ? [] : [[biz.tz, biz.tz]]), ...ZONES].map(([z, l]) => `<option value="${z}"${z === biz.tz ? ' selected' : ''}>${esc(l)} (${z})</option>`).join('')}</select>`] : [])])}
+${done ? '' : `<input type="hidden" name="tz" id="tz" value="${esc(biz.tz)}" data-auto="${biz.step <= 1 ? 1 : 0}"><input type="hidden" name="address" value="${esc(biz.address)}">`}
 ${ticks([['name', 'text', 'A name it can say on the call', 1], ['phone', 'phone', 'A number they can call back'], ['about', 'text', 'Details for when they ask']])}
-${see(done ? 'A green "Saved" line at the top of this page.' : 'The next step: where the answers go.')}
+${see(done ? 'A green "Saved" line at the top of this page.' : user.operator ? 'The next step: the OpenAI account it talks through.' : 'The next step: the agent that makes the calls.')}
 <div class="row"><button data-ok>${done ? 'Save' : 'Continue'}</button></div>
 ${done ? '' : '<p class="hint">All of this can be changed later, under Settings.</p>'}</form>
 ${done && user.operator ? '<form method="post" action="/app/new" style="margin-top:28px"><button class="link">Add another office</button> <span class="small muted">this Envoy can make the calls of several</span></form>' : ''}
@@ -129,30 +139,88 @@ ${user.operator ? `<div class="card" style="margin-top:12px"><p class="micro">Th
 const voicePage = (biz, { errands = [], errand }) => `<div class="card" style="margin-bottom:12px">${head(biz, 4, 'The voice', `Pick the voice ${esc(biz.rep_name)} calls with, and hear it: you play the other side, out loud. Nobody is called and nothing changes on the errand.`)}
 ${errand ? `<form method="get" action="/b/${esc(biz.id)}/setup" style="margin:0"><input type="hidden" name="step" value="4"><label>The errand you play</label><select name="e" onchange="this.form.submit()">${errands.map((e) => `<option value="${esc(e.id)}"${e.id === errand.id ? ' selected' : ''}>${esc(e.title || e.org)}</option>`).join('')}</select></form>` : `<a class="btn" href="/b/${esc(biz.id)}/new">Write an errand first</a>`}</div>${errand ? rehearseWidget(biz, errand) : ''}`;
 
-// Settings, OpenAI: the key every call runs on. What OpenAI says about it is asked by the page itself (/api/openai), so the page is there
-// at once. The money left on the account is not something OpenAI tells a key: the page links to where it shows.
+// OpenAI: the account, the credit and the key every call runs on. On the way in it starts at making the account; in Settings it is about the key.
+// What OpenAI says about the key is asked by the page itself (/api/openai), so the page is there at once, and on the way in its four checks tick by themselves.
+// The words of OpenAI's own buttons were read on its help pages on 2026-12-29. The money left on the account is not something OpenAI tells a key:
+// the page links to where it shows.
+const AT = { site: 'https://platform.openai.com/', keys: 'https://platform.openai.com/api-keys', billing: 'https://platform.openai.com/account/billing/overview' };
+const out = (url, words) => `<a href="${url}" target="_blank" rel="noopener"><b>${words}</b></a>`;
 function openaiPage(biz, { ai }) {
-  const id = esc(biz.id), k = ai.key, u = ai.used;
-  return { scene: 'openai', left: `<div class="card">${head(biz, 6, 'OpenAI', 'Every call listens, thinks and speaks with this key, and OpenAI bills what they use to its account.')}
-<dl class="kv" style="margin:0 0 18px"><dt>The key</dt><dd>${k.ends ? `<code>sk-…${esc(k.ends)}</code> <span class="small muted">${k.from === 'app' ? `put in here ${ago(k.since)}` : 'from the installer'}</span>` : 'None yet'}</dd>
+  const id = esc(biz.id), k = ai.key, u = ai.used, done = biz.step > 3;
+  const check = (key, label) => `<li data-ai="${key}"><span>${label}</span></li>`;
+  return { scene: done ? 'openai' : 'account', left: `<div class="card">${done ? head(biz, 6, 'OpenAI', 'Every call listens, thinks and speaks with this key, and OpenAI bills what they use to its account.')
+    : head(biz, 6, 'Give it a voice and a brain', 'Envoy listens, thinks and speaks through two OpenAI models, on your own account. OpenAI bills you for what the calls use. This is separate from a ChatGPT plan.')}
+${done ? `<dl class="kv" style="margin:0 0 18px"><dt>The key</dt><dd>${k.ends ? `<code>sk-…${esc(k.ends)}</code> <span class="small muted">${k.from === 'app' ? `put in here ${ago(k.since)}` : 'from the installer'}</span>` : 'None yet'}</dd>
 <dt>It works</dt><dd id="ai-ok">Asking OpenAI…</dd><dt>Tokens it can use</dt><dd id="ai-left">…</dd>
-<dt>Money left</dt><dd><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener">See it at OpenAI</a> <span class="small muted">OpenAI shows it only there</span></dd>
+<dt>Money left</dt><dd><a href="${AT.billing}" target="_blank" rel="noopener">See it at OpenAI</a> <span class="small muted">OpenAI shows it only there</span></dd>
 <dt>Envoy, last 30 days</dt><dd>${u.calls} call${u.calls === 1 ? '' : 's'}, ${u.rehearsals} rehearsal${u.rehearsals === 1 ? '' : 's'}, ${Math.round(u.minutes)} minutes of voice</dd>
-<dt>Models</dt><dd><code>${esc(ai.live)}</code> speaks, <code>${esc(ai.brain)}</code> thinks</dd></dl>
+<dt>Models</dt><dd><code>${esc(ai.live)}</code> speaks, <code>${esc(ai.brain)}</code> thinks</dd></dl>` : ''}
 <form method="post" action="/b/${id}/setup/6">
-${acts(['<p>Open <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener"><b>API keys</b></a> at OpenAI and press <b>Create new secret key</b>.</p>', `<label>Paste the new key here <span class="muted">kept encrypted, never shown again</span></label><input type="password" name="key" required autocomplete="off" placeholder="sk-...">`, '<p>Press <b>Try it and save</b>. A key that does not work is not saved, and the old one stays.</p>'])}
-<div class="row"><button data-wait="Trying it">Try it and save</button></div></form>${k.from === 'app' ? `<form method="post" action="/b/${id}/setup/6" style="margin-top:10px"><input type="hidden" name="do" value="back"><button class="ghost">Use the installer's key again</button></form>` : ''}</div>` };
+${acts([...(done ? [] : [`<p>Open ${out(AT.site, 'platform.openai.com')} and make an account, or log in with the one you have. A new one may send a code to your mobile.</p>`,
+    `<p>Open ${out(AT.billing, 'Billing')}, press <b>Add payment details</b>, put in a card and buy credit. 5 dollars is the least they sell. <b>Use auto-reload</b> is on at first: it buys more by itself when the credit runs low. Turn it off if you do not want that.</p>`]),
+    `<p>Open ${out(AT.keys, 'API keys')} and press <b>Create new secret key</b>. Name it Envoy, and copy it: OpenAI shows it only once.</p>`,
+    `<label>Paste the new key here <span class="muted">kept encrypted, never shown again</span></label><input type="password" name="key" required autocomplete="off" placeholder="sk-...">`,
+    `<p>Press <b>Try it and save</b>. A key that does not work is not saved${k.ends ? ', and the old one stays' : ''}.</p>`])}
+${done ? '' : `<ul class="ticks">${check('key', 'OpenAI knows the key')}${check('credit', 'The account has credit')}${check('live', `It can use <code>${esc(ai.live)}</code>, the voice`)}${check('brain', `It can use <code>${esc(ai.brain)}</code>, the brain`)}</ul>${see('All four ticked. The page asks OpenAI by itself.')}<p class="note warm" id="ai-why" hidden></p>`}
+<div class="row">${done ? '' : `<a class="btn" id="ai-go" href="/b/${id}/setup?step=7" hidden>Continue</a>`}<button id="ai-try" data-wait="Trying it">Try it and save</button></div></form>${done && k.from === 'app' ? `<form method="post" action="/b/${id}/setup/6" style="margin-top:10px"><input type="hidden" name="do" value="back"><button class="ghost">Use the installer's key again</button></form>` : ''}
+${done ? '' : `<p class="hint" id="ai-later">No card at hand? <a href="/b/${id}/setup?step=7">Go on without it</a>. Envoy can not talk until this is done: it stays under Settings, OpenAI.</p>`}</div>` };
 }
 function openaiClient() {
-  const ok = document.getElementById('ai-ok'), left = document.getElementById('ai-left'), n = (x) => Number(x).toLocaleString('en-US');
-  const pill = (cls, text, more) => { ok.innerHTML = '<span class="pill ' + cls + '"></span> <span class="small muted"></span>'; ok.firstChild.textContent = text; ok.lastChild.textContent = more || ''; };
+  const $ = (id) => document.getElementById(id), ok = $('ai-ok'), left = $('ai-left'), n = (x) => Number(x).toLocaleString('en-US');
+  const pill = (cls, text, more) => { if (!ok) return; ok.innerHTML = '<span class="pill ' + cls + '"></span> <span class="small muted"></span>'; ok.firstChild.textContent = text; ok.lastChild.textContent = more || ''; };
+  const why = (text) => { if (!ok) { $('ai-why').textContent = text; $('ai-why').hidden = false; } }; // Settings says it beside "It works"
+  const names = [...document.querySelectorAll('[data-ai] code')].map((c) => c.textContent);
   fetch('/api/openai').then((r) => r.json()).then((r) => {
-    if (r.error) { pill('hot', r.reason === 'key' ? 'OpenAI does not know it' : 'No answer', r.reason === 'key' ? 'Make a new one below.' : r.error); left.textContent = 'Not known'; return; }
-    if (!r.credit) pill('hot', 'Out of credit', 'Calls fail until you add some at OpenAI.');
-    else if (r.missing.length) pill('warm', 'Works in part', 'It can not use ' + r.missing.join(' and ') + '.');
-    else if (!r.ok) pill('warm', 'OpenAI said no', r.reason); else pill('good', 'Yes', '');
-    left.textContent = r.tokens_left == null ? 'Not known' : n(r.tokens_left) + ' of ' + n(r.tokens_limit) + ' a minute';
-  }).catch(() => { pill('warm', 'No answer', 'Load the page again.'); left.textContent = 'Not known'; });
+    if (r.error) {
+      if (r.reason === 'none') pill('warm', 'Not yet', 'Put a key in below.'); else pill('hot', r.reason === 'key' ? 'OpenAI does not know it' : 'No answer', r.reason === 'key' ? 'Make a new one below.' : r.error); if (left) left.textContent = 'Not known';
+      if (r.reason === 'key') why('OpenAI does not know the key that is here now. Make a new one.'); else if (r.reason !== 'none') why('OpenAI did not answer. Load the page again.'); return;
+    }
+    const has = { key: true, credit: r.credit, live: !r.missing.includes(names[0]), brain: !r.missing.includes(names[1]) }, all = r.ok && Object.values(has).every(Boolean);
+    for (const li of document.querySelectorAll('[data-ai]')) li.classList.toggle('yes', has[li.dataset.ai]);
+    if (!r.credit) { pill('hot', 'Out of credit', 'Calls fail until you add some at OpenAI.'); why('The key works and the account has no credit yet. Buy some under Billing, wait a few minutes, then load this page again.'); }
+    else if (r.missing.length) { pill('warm', 'Works in part', 'It can not use ' + r.missing.join(' and ') + '.'); why('This key can not use ' + r.missing.join(' and ') + '. At OpenAI open the settings of your organization, choose the project, then Limits, Model usage, and allow it there. Then load this page again.'); }
+    else if (!r.ok) { pill('warm', 'OpenAI said no', r.reason); why('OpenAI said no: ' + r.reason); } else pill('good', 'Yes', '');
+    if (left) left.textContent = r.tokens_left == null ? 'Not known' : n(r.tokens_left) + ' of ' + n(r.tokens_limit) + ' a minute';
+    if (all && $('ai-go')) { $('ai-go').hidden = false; $('ai-later').hidden = true; $('ai-try').className = 'ghost'; $('ai-try').textContent = 'Use another key'; document.querySelector('.see').classList.add('on'); }
+  }).catch(() => { pill('warm', 'No answer', 'Load the page again.'); if (left) left.textContent = 'Not known'; });
+}
+
+// The agent: what Envoy is made of, on one screen. The prompts are the real ones, written by the same buildPrompts that writes them for a call,
+// with [brackets] where an errand's own words go. They are read here and changed in agent.js: the rules that keep it honest are in them. The
+// owner's part is the voice and the rules, and those show inside the prompts as they are typed.
+const BLANK = { title: '', org: '[who is called]', number: '[their number]', goal: '[what to get done]', details: '[everything it may say: names, account numbers, dates]', bring: '[what to bring back]', menu: '' };
+const RULES = '[[RULES]]';
+const CHANGE = `Open the folder of my Envoy install and read AGENTS.md first. My Envoy is a voice agent that makes phone calls. In src/lib/agent.js, buildPrompts writes its two prompts: "live" is the voice on the line, "brain" is the model behind it that uses the tools. openingOf is its first sentence, toolsFor and RUN are its tools.
+
+What I want it to do differently: [write it here, with an example of a call]
+
+Change as little as you can, in the one place it belongs. Keep these as they are: it says it is an AI assistant when somebody asks, it says only what the errand says, and it agrees to nothing that costs money. Then run it on this computer, run npm run test:text, and show me what changed and what failed. When I say yes, put it live with npm run setup.`;
+function agentPage(biz, { user, ai, actions = [] }) {
+  const id = esc(biz.id), done = biz.step > 3, rep = esc(biz.rep_name);
+  const p = buildPrompts({ ...biz, notes: RULES }, BLANK, { channel: 'phone', actions, taken: biz.cal_email ? '[the times that are taken]' : '' });
+  const box = (key, title, what, text) => `<div class="pt"><span><b>${title}</b> <span class="small muted">${what}</span></span><button type="button" class="link" data-copy="${key}">Copy</button></div><textarea class="prompt" id="p-${key}" readonly${key === 'first' ? ' style="height:96px"' : ''} data-base="${esc(text)}">${esc(text)}</textarea>`;
+  return { scene: 'agent', left: `<form method="post" action="/b/${id}/setup/7" class="card" data-guide>
+${head(biz, 7, done ? 'The agent' : `Build ${rep}, your agent`, 'A voice agent is a voice, a few prompts and a list of tools. Envoy writes the prompts from your words and hands them to OpenAI when a call starts, so there is nothing to build at OpenAI.')}
+${acts([`<label>Pick its voice <span class="muted">${done ? `hear it under <a href="/b/${id}/setup?step=4">Voice</a>` : 'you hear it, and can change it, under Settings, Voice'}</span></label><select name="voice">${VOICES.map((v) => `<option${v === biz.voice ? ' selected' : ''}>${v}</option>`).join('')}</select>`,
+    `<label>Write your own rules <span class="muted">optional. In your own words, for every call</span></label><textarea name="notes" maxlength="2000" placeholder="Never agree to a new plan or a new charge. Always ask for a reference number.">${esc(biz.notes)}</textarea>`,
+    `<p>Read what it is made of. Your office and your rules are already in it. The <b>[brackets]</b> are filled in by the errand of each call.</p>
+${box('first', 'The first sentence', 'said the moment they pick up', openingOf(biz, BLANK))}
+${box('live', 'The voice', `<code>${esc(ai.live)}</code> talks and listens`, p.live)}
+${box('brain', 'The brain', `<code>${esc(ai.brain)}</code> decides and uses the tools`, p.brain)}
+<p style="margin-top:14px"><b>Its tools</b> <span class="small muted">each one is code that checks what it is given. <a href="/b/${id}/actions">Actions</a> says what they do, and takes tools of your own</span></p><div class="tools">${toolsFor(BLANK, actions, biz).map((t) => `<code>${esc(t.name)}</code>`).join('')}</div>`,
+    ...(user.operator ? [`<p>Want it to work in another way? Give this to your own AI assistant (Claude Code, Codex, Cursor), on the computer you installed Envoy from.</p>${box('change', 'The prompt for your assistant', 'optional', CHANGE)}`] : [])])}
+${see(done ? 'A green "Saved" line at the top of this page. The next call uses it.' : 'The next step: where the answers go.')}
+<div class="row"><button>${done ? 'Save' : 'Continue'}</button></div></form>` };
+}
+function agentClient() {
+  const rules = document.querySelector('textarea[name="notes"]'), boxes = [...document.querySelectorAll('textarea.prompt')];
+  const draw = () => { for (const b of boxes) b.value = b.dataset.base.split('[[RULES]]').join(rules.value.trim() || '[your own rules, when you write some]'); };
+  rules.addEventListener('input', draw); draw();
+  for (const c of document.querySelectorAll('[data-copy]')) c.addEventListener('click', async () => {
+    const b = document.getElementById('p-' + c.dataset.copy);
+    try { await navigator.clipboard.writeText(b.value); } catch (e) { b.select(); document.execCommand('copy'); }
+    c.textContent = 'Copied'; setTimeout(() => { c.textContent = 'Copy'; }, 2000);
+  });
 }
 
 // Settings, Calendar and sending: the two things of the owner's that a call may use. Two forms, each with its own button.
@@ -193,14 +261,15 @@ function client() {
 
 export function setupPage(biz, step, ctx) {
   if (ctx.lineCode) return shell({ title: 'Connect a phone', user: ctx.user, biz: null, narrow: true, body: connectPhone(biz, ctx.lineCode) });
-  const done = biz.step > 3, names = done ? SETTINGS.slice(0, ctx.user.operator ? 6 : 5) : STEPS;
-  // on the way in: dots (done, now, to come). Afterwards the five screens of settings by name
-  const bar = done ? `<div class="steps">${names.map((s, i) => (i + 1 === step ? `<span class="on">${s}</span>` : `<a href="/b/${biz.id}/setup?step=${i + 1}" class="done">${s}</a>`)).join('')}</div>`
-    : `<ol class="gdots">${names.map((s, i) => { const n = i + 1; return n === step ? `<li class="now" aria-current="step" title="${s}">${n}</li>` : n <= biz.step ? `<li${n < biz.step ? ' class="done"' : ''} title="${s}"><a href="/b/${biz.id}/setup?step=${n}" aria-label="${s}">${n < biz.step ? '✓' : n}</a></li>` : `<li title="${s}">${n}</li>`; }).join('')}</ol>`;
+  const done = biz.step > 3, ready = ctx.ready || { key: true, agent: true } /* a form that came back with a mistake */, { may } = openSteps(biz, ctx.user, ready); biz = { ...biz, way: forWhom(WAY, ctx.user) };
+  // on the way in: dots (done, now, to come). Afterwards the screens of settings by name
+  const behind = (n) => (n === 6 ? ready.key : n === 7 ? ready.agent : n < biz.step), at = (n) => `/b/${biz.id}/setup?step=${n}`;
+  const bar = done ? `<div class="steps">${may.map((n) => (n === step ? `<span class="on">${nameOf(biz, n)}</span>` : `<a href="${at(n)}" class="done">${nameOf(biz, n)}</a>`)).join('')}</div>`
+    : `<ol class="gdots">${biz.way.map((n, i) => { const s = NAME[n]; return n === step ? `<li class="now" aria-current="step" title="${s}">${i + 1}</li>` : may.includes(n) ? `<li${behind(n) ? ' class="done"' : ''} title="${s}"><a href="${at(n)}" aria-label="${s}">${behind(n) ? '✓' : i + 1}</a></li>` : `<li title="${s}">${i + 1}</li>`; }).join('')}</ol>`;
   const note = ctx.msg ? `<div class="note ${ctx.bad ? 'bad' : 'ok'}">${esc(ctx.msg)}</div>` : '';
   if (step === 4) return shell({ title: 'Settings: Voice', user: ctx.user, biz, on: 'Settings', body: `${bar}${note}${voicePage(biz, ctx)}`, script: ctx.errand ? rehearseScript : '' });
-  const { left, scene } = (step === 6 ? openaiPage : step === 5 ? officePage : done && step === 3 ? phoneLine : STEP[step])(biz, ctx);
-  return shell({ title: `${done ? 'Settings' : 'Setup'}: ${names[step - 1]}`, user: ctx.user, biz: done ? biz : null, on: 'Settings',
+  const { left, scene } = (step === 7 ? agentPage : step === 6 ? openaiPage : step === 5 ? officePage : done && step === 3 ? phoneLine : STEP[step])(biz, ctx);
+  return shell({ title: `${done ? 'Settings' : 'Setup'}: ${nameOf(biz, step)}`, user: ctx.user, biz: done ? biz : null, on: 'Settings',
     body: `<style>${GUIDE}${STAGE_CSS}</style>${bar}${note}<div class="g"><div>${left}</div>${stage(scene, 'your Envoy')}</div>`,
-    script: `(${client})();${step === 6 ? `(${openaiClient})();` : ''}${stageScript(scenes(biz, { operator: Boolean(ctx.user.operator), done }))}` });
+    script: `(${client})();${step === 6 ? `(${openaiClient})();` : step === 7 ? `(${agentClient})();` : ''}${stageScript(scenes(biz, { operator: Boolean(ctx.user.operator), done }))}` });
 }

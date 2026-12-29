@@ -7,7 +7,7 @@ const { page, field, btn, ok, say, square } = mini;
 // a scene's screens are set as HTML: a name somebody typed (the assistant's, the office's) goes in escaped. Captions are plain text.
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// done: the three steps are behind them and the screens are the settings, where the button says Save
+// done: the steps are behind them and the screens are the settings, where the button says Save
 export const scenes = (biz, { operator = true, done = false } = {}) => {
   const rep = biz.rep_name || 'Avery', repH = h(rep), name = 'Bright Pipe Plumbing', office = h(biz.name || name);
   const dana = say('me', 'Northline support, this is Kim.'), hello = say('rep', `Hello, this is ${repH} calling for ${name}. The office internet is down.`);
@@ -46,6 +46,34 @@ export const scenes = (biz, { operator = true, done = false } = {}) => {
       ['say', 'Press Call when you want it made'],
       ['put', 'chat', dana + hello], ['say', `What was said and what ${rep} did stay here`],
       ['wait', 2600],
+    ],
+    // the way in: from no account at all to four ticks
+    account: [
+      ['url', 'platform.openai.com'],
+      ['show', page('Create an account', field('em', 'Email address', '', 'you@yourcompany.com') + btn('go', 'Continue')), 'Make an account at OpenAI, or log in', 'pc'],
+      ['type', 'em', 'office@yourcompany.com'], ['click', 'go'],
+      ['show', page('Billing', `<p class="l">Credit balance</p><p class="big" style="margin:0">$0.00</p>${btn('pay', 'Add payment details')}`), 'Open Billing', 'pc'],
+      ['click', 'pay', 'Press Add payment details'],
+      ['show', page('Billing', field('n', 'Initial credit', '$5') + '<div class="ck on" data-k="auto"><i></i>Use auto-reload</div>' + btn('buy', 'Continue')), 'Buy credit: 5 dollars is the least'],
+      ['say', 'Auto-reload is on at first. Your choice.'], ['wait', 900], ['click', 'buy'],
+      ['show', page('API keys', btn('new', 'Create new secret key')), 'Open API keys', 'pc'],
+      ['click', 'new', 'Press Create new secret key'],
+      ['add', '<div class="in">sk-••••••••••••••4kQa</div>', 'Copy the key. It shows only once.'], ['wait', 1500],
+      ['url', 'your Envoy'],
+      ['show', page('Give it a voice and a brain', field('key', 'Paste the new key here', '', 'sk-...') + ['OpenAI knows the key', 'The account has credit', 'It can use the voice', 'It can use the brain'].map((t, i) => mini.check(`c${i}`, t)).join('') + btn('try', 'Try it and save')), 'Back here, paste it'],
+      ['type', 'key', '••••••••••••••••', 'Paste the new key'],
+      ['click', 'try', 'Press Try it and save'],
+      ['on', 'c0', 'on'], ['wait', 350], ['on', 'c1', 'on'], ['wait', 350], ['on', 'c2', 'on'], ['wait', 350], ['on', 'c3', 'on'],
+      ['say', 'Four ticks: it can talk'], ['wait', 2200],
+    ],
+    agent: [
+      ['show', page(done ? 'The agent' : `Build ${repH}, your agent`, field('v', 'Pick its voice', '', 'meridian') + field('r', 'Write your own rules', '', 'Never agree to a new charge.') + btn('go', done ? 'Save' : 'Continue')), 'Pick its voice', 'pc'],
+      ['type', 'v', h(biz.voice || 'meridian'), 'Pick its voice'],
+      ['type', 'r', 'Never agree to a new charge.', 'Write your own rules'],
+      ['show', page('The voice', `<div class="in" style="font:9.5px/1.5 ui-monospace,monospace;height:150px;overflow:hidden">You are ${repH}. You are on a phone call that you placed for ${office}, to [who is called].<br><br>WHY YOU CALL<br>[what to get done]<br><br>FROM THE OFFICE, ON EVERY CALL<br><b>Never agree to a new charge.</b></div>`), 'Your words are in its prompts'],
+      ['wait', 2200],
+      ['show', `<p class="l" style="margin-top:0">On a call</p>${say('me', 'I can add priority support for 20 dollars.')}`, 'On every call it keeps to them'],
+      ['wait', 900], ['add', say('rep', 'No thanks, just the repair, please.')], ['wait', 2800],
     ],
     openai: [
       ['show', `<p class="l" style="margin-top:0">platform.openai.com</p><h5>API keys</h5>${btn('new', 'Create new secret key')}`, 'At OpenAI, open API keys', 'pc'],
