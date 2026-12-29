@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { OFFICE_RUN as T, connectCalendar } from '../src/lib/office.js';
-import { runTool, resultsTo, openingOf } from '../src/lib/agent.js';
+import { OFFICE_RUN as T, connectCalendar, takenOf } from '../src/lib/office.js';
+import { runTool, resultsTo, openingOf, buildPrompts } from '../src/lib/agent.js';
 import { openFollowUps, sayYes, goAlone, decentTime, OWN } from '../src/lib/followups.js';
 import { openaiKey, setOpenaiKey, keyState } from '../src/lib/keys.js';
 import { toUtc, addDays, dowOf, parts } from '../src/lib/time.js';
@@ -29,6 +29,9 @@ assert.equal(resultsTo(env, ctx().biz), 'boss@example.com'); assert.equal(sent.l
 assert.deepEqual(await connectCalendar(env, ctx().biz, 'me@example.com', ''), { ok: true, sees_busy_times: true });
 const look = await T.check_calendar(env, ctx(), { date: day });
 assert.deepEqual(look.taken, ['09:00 to 10:30']); assert.ok(!JSON.stringify(look).includes('dinner')); // busy or free, never what for
+{ const t = await takenOf(env, ctx().biz), l = t.split('\n'); assert.equal(l.length, 14); assert.equal(l[3], `- ${weekday} ${day}: taken 09:00 to 10:30`); assert.ok(l[4].endsWith('nothing taken')); assert.ok(!t.includes('dinner')); // known before the call starts
+  const { live, brain } = buildPrompts(ctx().biz, ctx().errand, { channel: 'phone', taken: t }); assert.ok(live.includes(l[3]) && brain.includes(l[3])); assert.ok(!buildPrompts(ctx().biz, ctx().errand, { channel: 'phone' }).live.includes('THE CALENDAR, NEXT TWO WEEKS'));
+  assert.equal(await takenOf(env, { ...ctx().biz, cal_feed: '' }), ''); assert.equal(await takenOf(env, { ...ctx().biz, cal_feed: 'https://example.com/private.ics' }), ''); }
 
 const visit = { title: 'Technician visit', date: day, weekday, start: '12:00', minutes: 60 };
 assert.equal((await T.add_to_calendar(env, ctx(), { ...visit, weekday: dowOf(addDays(day, 1)) })).reason, 'wrong_weekday');

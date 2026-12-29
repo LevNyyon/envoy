@@ -57,6 +57,8 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
 - **Envoy speaks first, and nobody waits for it.** `openingOf` (`agent.js`) is the instruction for its first sentence, handed out by the voice
   door as the header `x-opening`. `bridge.mjs` has it spoken before it dials, keeps the sound and plays it at pickup; the browser and the SIP
   path give it when the call is on. An errand with a known menu has none: a recording comes first there, and Envoy listens.
+- **It knows the calendar before it dials.** `takenOf` (`office.js`) reads the taken times of the next two weeks when the call is opened and puts them in
+  both instructions, so "what time works?" is answered at once. A look at the calendar in the middle of a call was 6 to 18 seconds of silence.
 - **Whoever it sets a meeting with gets an invite too.** `add_to_calendar` with `meeting` wants `guests` (their emails: from the errand, or read
   back on the call), sends the same event to them in the office's name, and tells them when it moves or is off. The office's own note never
   goes to them. `finish` refuses while a meeting has no invite, and while the other side is still checking something ("let me see").
@@ -87,7 +89,7 @@ OpenAI key. No build step, one dependency (wrangler). Keep it small.
   Call for (`placeCall` keeps it as a row of `calls` in the state `waiting`, `/line/next` makes it `taken`, the voice door then
   takes only that row; 90 seconds without dialing and it ends as failed, `lapsed`). `npm run check:line` proves what a code opens
   and what it does not, with no model, no phone and nobody called. Run it after a change to `lineApi`, `placeCall` or `envoyApi`.
-  Built for the Phone Line app (one app for AI Rep and Envoy, kept in AI Rep's `phone/app`). Its first two real calls through
+  Built for the Phone Line app (one app for AI Rep and Envoy, kept in AI Rep's `phone/app`, public since 2026-12-29: the addresses are `APP` and `APP_SOURCE` in `src/lib/ui.js`). Its first two real calls through
   these doors, with no computer, were on 2026-12-29. `src/lib/qr.js` draws the square of the connect screen (the same file as AI Rep's:
   change both).
 - The SIP path (`dial`, `call-session.js`) is built from OpenAI's documentation and was not yet proven on a live line when this was

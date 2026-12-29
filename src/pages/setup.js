@@ -6,7 +6,7 @@
 // to do, the checks the page ticks by itself, "You should now see", one main button. Right: a computer or a phone that acts the
 // step out (src/lib/stage.js plays the scenes of setup-scenes.js). Nothing is folded away: a setting is a visible part of a step,
 // and help is one short visible line.
-import { esc, shell, pill, lineState } from '../lib/ui.js';
+import { esc, shell, pill, lineState, APP_SOURCE } from '../lib/ui.js';
 import { TEMPLATES, errandForm, templateRow } from './app.js';
 import { rehearseWidget, rehearseScript } from './try.js';
 import { qrSvg } from '../lib/qr.js';
@@ -66,7 +66,7 @@ function androidLine(biz) {
   if (s.code) return `<div class="row">${pill('Waiting for the phone', 'warm')}</div>
 <p style="margin:10px 0 16px">A square was made and no phone has checked in with it yet. A square shows once: make a new one if it is gone.</p>
 <div class="row">${act('new', 'Make a new one', '')}${act('off', 'Cancel')}</div>`;
-  return `${acts(['<p>Put a SIM card that can make calls into a spare Android phone, and open the <b>Phone Line</b> app on it.</p>', '<p>Here, press <b>Connect a phone</b>. A square fills the page.</p>', '<p>In the app tap <b>Connect Envoy</b> and point the phone at the square.</p>'])}
+  return `${acts(['<p>Put a SIM card that can make calls into a spare Android phone, and open the <b>Phone Line</b> app on it. No app yet? On the phone, open <a href="' + APP_SOURCE + '">its page on GitHub</a>: download it there, and the steps are next to it.</p>', '<p>Here, press <b>Connect a phone</b>. A square fills the page.</p>', '<p>In the app tap <b>Connect Envoy</b> and point the phone at the square.</p>'])}
 ${see('Here and on the phone: <b>Connected</b>, with the name of the phone.')}
 <div class="row">${act('new', 'Connect a phone', '')}</div>
 <p class="hint">This way is new. Make the first call to your own mobile.</p>`;

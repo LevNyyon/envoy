@@ -121,3 +121,5 @@ export function shell({ title, user, biz, on = '', body, script = '', narrow = f
 ${ph ? `<a class="ph ${ph[0]}" href="${home}/setup?step=3" title="${esc(ph[2])}" aria-label="${ph[1]}">${HANDSET}<span>${ph[1]}</span></a>` : ''}<span class="who">${user ? `<span class="mail">${esc(user.email || 'Owner')} · </span><a href="/out">Sign out</a>` : ''}</span></div></header>
 <main${narrow ? ' class="narrow"' : ''}>${body}</main>${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
+// the Phone Line app: one app for Envoy and AI Rep, its source and its download live in AI Rep's repository (phone/app)
+export const APP = 'https://github.com/LevNyyon/airep/releases/latest/download/phoneline.apk', APP_SOURCE = 'https://github.com/LevNyyon/airep/tree/main/phone/app';

@@ -14,7 +14,7 @@ import mailer, { maySendAs } from './gateways/mailer.js';
 import { who, keyLogin, sendLink, redeem, cleanEmail, sendNotifyLink, confirmNotify } from './lib/auth.js';
 import { one, all, run, now, uid, getBiz, getErrand, getAnswers, logTurn, openCall, callsToday } from './lib/store.js';
 import { turn, runTool, hungUp, mailResult, voiceSession, openingOf, resultsTo, TAKEN, VOICES, PRODUCT, EVENTS } from './lib/agent.js';
-import { connectCalendar, calendarProof, eventsOf } from './lib/office.js';
+import { connectCalendar, calendarProof, eventsOf, takenOf } from './lib/office.js';
 import { getActions, parseSpec, seal, runAction, trail, specOf } from './lib/connect.js';
 import { validTz, toUtc, sayWhen } from './lib/time.js';
 import { keepFollowUp, openFollowUps, followUp, byToken, sayYes, sayNo, goAlone, dialable, OWN } from './lib/followups.js';
@@ -180,7 +180,7 @@ async function startCall(env, biz, errand, operator) {
   if (await callsToday(env, biz.id, 'phone') >= CAP.phone) return { error: 'That is the limit of calls for one day.' };
   await run(env, "UPDATE errands SET call_at = '' WHERE id = ?", errand.id); // made now: nothing is left for later
   if (own.connected) { await openCall(env, errand, { channel: 'phone', state: 'waiting' }); return { ok: true }; }
-  const d = await openai.call(env, { op: 'dial', destination: errand.number, trunk: line, session: voiceSession(env, biz, errand, { channel: 'phone', events: await eventsOf(env, errand.id), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
+  const d = await openai.call(env, { op: 'dial', destination: errand.number, trunk: line, session: voiceSession(env, biz, errand, { channel: 'phone', events: await eventsOf(env, errand.id), taken: await takenOf(env, biz), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
   if (d.error) { console.error('dial', biz.id, d.error); return { error: operator ? `The call did not start: ${d.error}` : 'The call did not start. Try again in a minute.' }; }
   await openCall(env, errand, { id: d.session_id, channel: 'phone', state: 'dialing' });
   await run(env, "UPDATE errands SET status = 'calling', updated_at = ? WHERE id = ?", now(), errand.id);
@@ -299,7 +299,7 @@ async function envoyApi(req, env, user, biz, errand, path, url) {
     const channel = line ? 'phone' : 'web';
     if (call) await run(env, "UPDATE calls SET state = 'dialing' WHERE id = ?", call.id);
     else call = await openCall(env, errand, { channel, state: line ? 'dialing' : '' });
-    const out = await openai.call(env, { op: 'webrtc', sdp, session: voiceSession(env, biz, errand, { channel, events: await eventsOf(env, errand.id), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
+    const out = await openai.call(env, { op: 'webrtc', sdp, session: voiceSession(env, biz, errand, { channel, events: await eventsOf(env, errand.id), taken: await takenOf(env, biz), answers: await getAnswers(env, errand.id), actions: await getActions(env, biz.id) }) });
     if (out.error) {
       console.error('voice', biz.id, out.error);
       if (line) await run(env, "UPDATE calls SET state = 'ended', ended_at = ?, outcome = 'failed', summary = 'The call did not start.' WHERE id = ?", now(), call.id); // nothing was dialed

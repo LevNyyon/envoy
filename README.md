@@ -9,7 +9,7 @@ Made for the calls nobody has time for: the internet provider's support line, a 
 **Where it stands.** Writing errands, talking to Envoy in your browser (you play the other side, out loud, in the voice you pick) and the
 scripted phone lines of the test suite all work today. Real calls go out through a spare Android phone: the first ones were made on
 December 28, 2026, over USB, and the first two with the Phone Line app and no computer on December 29, all to people who picked up. The
-app has no public download yet. A real phone menu, a long hold and the SIP trunk are built and **not proven on a live line yet**. Expect to debug your first real call.
+[Phone Line app](https://github.com/LevNyyon/airep/tree/main/phone/app) is public and has run on one phone. A real phone menu, a long hold and the SIP trunk are built and **not proven on a live line yet**. Expect to debug your first real call.
 
 ## What you get
 
@@ -94,7 +94,7 @@ node bridge.mjs --whatsapp <the address>     the same through WhatsApp on that p
 
 The call is real: what Envoy writes down and how it finishes land on the errand, keys are pressed as tones inside the call, and it
 hangs up by itself. Follow it word for word on the errand's page.
-This path is new: make the first call to your own mobile. The same phone can also work alone, with the Phone Line app on it and no computer: in Settings press Connect a phone and scan the square with the app, and the Call button of an errand then dials through that phone. `npm run check:line` checks what such a phone is let into.
+This path is new: make the first call to your own mobile. The same phone can also work alone, with the [Phone Line app](https://github.com/LevNyyon/airep/tree/main/phone/app) on it ([download](https://github.com/LevNyyon/airep/releases/latest/download/phoneline.apk), Android 13 or newer) and no computer: in Settings press Connect a phone and scan the square with the app, and the Call button of an errand then dials through that phone. `npm run check:line` checks what such a phone is let into.
 
 Envoy dials through a **SIP trunk**: a phone line from a carrier such as Telnyx or Twilio. OpenAI places the call through it. You need
 from your carrier:

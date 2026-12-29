@@ -3,7 +3,7 @@
 // with ONE button, the product in a large dark window (here a call Envoy makes, playing out, drawn in HTML), a step strip that switches the
 // call, then a bento of small interface pieces drawn in HTML, the install, a black band, questions, a closing button.
 // Headings never animate. Copy rules: plain words, no dashes, and only claims that are true of the product today.
-import { esc, CSS, FONTS, LOGO, FAVICON } from './ui.js';
+import { esc, CSS, FONTS, LOGO, FAVICON, APP, APP_SOURCE } from './ui.js';
 
 const SITE = 'https://envoy.nyyon.com', REPO = 'https://github.com/LevNyyon/envoy';
 
@@ -130,7 +130,7 @@ function heroClient(SCENES) {
 const FAQ = [
   ['What does the other side hear?', '"Hello, this is Avery calling for your office. Our internet has been down since Monday." You choose the name and the voice, and whether it says up front that it is an AI assistant. Somebody who asks whether they are talking to a person is always told it is an AI assistant. It never says it is a person, and it never says it is you or the account holder.'],
   ['Does it make real phone calls today?', 'Yes. The first ones were made on December 28, 2026, through a spare Android phone on a computer\'s cable, and on December 29 the same phone made its first two on its own, with the Phone Line app and no computer. All of them were to people who picked up. A real phone menu, a long hold and the SIP trunk are built and not proven on a live line. Make your first real call to your own mobile, and expect to debug it.'],
-  ['Do I need a SIP trunk, or a computer that stays on?', 'No. A spare Android phone with a SIM card is the phone line. The Phone Line app on it connects to your Envoy when you scan one square in Settings, and from then on the phone works alone. The app has no public download yet: until it has one, the phone makes its calls on a computer\'s cable, and the phone guide shows how. A SIP trunk from a carrier is built in too, and not proven yet.'],
+  ['Do I need a SIP trunk, or a computer that stays on?', 'No. A spare Android phone with a SIM card is the phone line. The Phone Line app on it connects to your Envoy when you scan one square in Settings, and from then on the phone works alone. The app is free and open source: download it from GitHub on a phone with Android 13 or newer. It has run on one phone so far, a Samsung Galaxy A07. A computer\'s cable works too, and the phone guide shows how. A SIP trunk from a carrier is built in too, and not proven yet.'],
   ['What if they ask for something I did not write down?', 'It does not guess. It asks you: the question arrives by email and on the errand\'s page, and it waits about a minute on the line. With no answer it asks how the office can send it later, and writes that down.'],
   ['Can it use my calendar and my email?', 'Yes, once you connect them in Settings. On a call it sees which times are taken, never what for, and adds a visit or a meeting to your calendar, moves it or takes it off. It can send an email from your address when the errand says so or when they ask for it in writing, with a copy to you. It does not read your inbox.'],
   ['What happens after the call?', 'You get the result by email. When something is left open, like "I will know tomorrow evening", Envoy suggests the next step: what to ask, whom, and when. It comes in the same email: approve it, change it or drop it, and the call is made by itself at that time. Or let Envoy do such calls without asking. You choose.'],
@@ -195,7 +195,8 @@ export function landingPage({ user }) {
 </div></div></section>
 
 <section class="sec" id="phone"><div class="wrap"><div class="head"><p class="label">The phone line</p><h2>A spare Android phone.<br><span class="dim">No SIP trunk.</span></h2>
-<p>Put a SIM card in an Android phone you no longer use. The Phone Line app makes it Envoy's phone line, and the phone works alone: no cable, no computer that stays on, nothing to set up at a carrier.</p></div>
+<p>Put a SIM card in an Android phone you no longer use. The Phone Line app makes it Envoy's phone line, and the phone works alone: no cable, no computer that stays on, nothing to set up at a carrier.</p>
+<p><a href="${APP}" style="text-decoration:underline">Download the app</a> &nbsp; <a href="${APP_SOURCE}" style="text-decoration:underline">Setup steps and source</a></p></div>
 <div class="bento">
 <div class="tile s2"><h3>One square connects it</h3><p>Settings shows a square. Point the phone at it, and the phone is the line.</p>
 <div class="ui frag"><div class="row">${pillc('Connected', 'good')}<span class="t">Galaxy A07</span></div><p>Press Call on an errand and this phone dials it.</p><p class="mono" style="font-size:12px;color:var(--mute)">NO CABLE · NO COMPUTER LEFT ON</p></div></div>

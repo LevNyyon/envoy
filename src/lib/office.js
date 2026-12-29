@@ -39,11 +39,11 @@ export const OFFICE_NAMES = [...calTools({ cal_email: 'x' }), ...mailTools({ mai
 // what Envoy put on the calendar for this errand and is still ahead: the next call can move it or take it off
 export const eventsOf = (env, errandId, callId = '', at = new Date()) => all(env, "SELECT * FROM events WHERE errand_id = ? AND status = 'on' AND end_at > ? AND (practice = 0 OR call_id = ?) ORDER BY start_at LIMIT 10", errandId, at.toISOString(), callId);
 // the part of the instructions about them
-export const officeWords = (biz, events = []) => (biz.cal_email ? `
+export const officeWords = (biz, events = [], taken = '') => (biz.cal_email ? `
 THE CALENDAR OF THE OFFICE
-You can see which times are taken${biz.cal_feed ? '' : ' only for what you added yourself'}, and you can add, move and cancel. Before you agree to a time, check that day. When a time is agreed, add it at once, and tell the other side only what they need. The thing this errand is about may have a day and a time of its own (a visit, a meeting, a rehearsal): put that on the calendar too, once, also when they only said maybe, and write in the note what they said. When exactly that time is taken it is probably there already: add it with there_already, so that only the guests get an invite. Never say what else is on the calendar: only whether a time works. It is on the calendar only when the tool said so.
+You can see which times are taken${biz.cal_feed ? '' : ' only for what you added yourself'}, and you can add, move and cancel. Before you agree to a time, ${taken ? 'look at the list below, or check the day when it is later than the list goes' : 'check that day'}. When a time is agreed, add it at once, and tell the other side only what they need. The thing this errand is about may have a day and a time of its own (a visit, a meeting, a rehearsal): put that on the calendar too, once, also when they only said maybe, and write in the note what they said. When exactly that time is taken it is probably there already: add it with there_already, so that only the guests get an invite. Never say what else is on the calendar: only whether a time works. It is on the calendar only when the tool said so.
 Whoever takes part in a meeting gets an invite too, so you need their email. Look for it in WHAT YOU MAY SAY. When it is not there, ask, once the day and the time are settled: "What's the best email for the invite?" Read it back letter by letter, wait for their yes, then call add_to_calendar with meeting and guests: that one call does both calendars. Say that the invite is on its way only when the tool lists them under invited.
-A day and a time are agreed only when they said yes to that day and that time. "Let me check" is not a yes, and a yes to two questions at once is a yes to neither: ask again, one at a time.${events.length ? `\nYou added these for this errand:\n${events.map((e) => `- ${e.id}: ${e.title}, ${sayWhen(new Date(e.start_at), biz.tz)}${e.guests ? `, invited: ${e.guests.replace(/,/g, ', ')}` : ''}`).join('\n')}` : ''}
+A day and a time are agreed only when they said yes to that day and that time. "Let me check" is not a yes, and a yes to two questions at once is a yes to neither: ask again, one at a time.${taken ? `\nTaken in the next two weeks, on the office clock. Every other time is free:\n${taken}` : ''}${events.length ? `\nYou added these for this errand:\n${events.map((e) => `- ${e.id}: ${e.title}, ${sayWhen(new Date(e.start_at), biz.tz)}${e.guests ? `, invited: ${e.guests.replace(/,/g, ', ')}` : ''}`).join('\n')}` : ''}
 ` : '') + (biz.mail_from ? `
 EMAIL
 You can send an email from ${biz.mail_from}. Only when the errand says so or they ask for something in writing. Ask for the address, read it back letter by letter, then send. It holds only what you may say on the call. Say that it was sent only after send_email returned sent true.
@@ -71,6 +71,16 @@ async function busyOf(env, ctx, a, b) {
     hit = { at: Date.now(), text: r.text }; feeds.set(biz.cal_feed, hit);
   }
   return { busy: [...own, ...busyFromIcs(hit.text, a, b, biz.tz)], seen: true };
+}
+// The taken times of the next two weeks, a line a day, read before the call starts: whoever is on the line hears at once whether a time
+// works, instead of waiting for a look at the calendar (that took 6 to 18 seconds in the middle of a call). '' when it can not be read
+// within 3 seconds: then check_calendar looks, as before. add_to_calendar still checks the time itself.
+export async function takenOf(env, biz, at = new Date()) {
+  if (!biz.cal_email || !biz.cal_feed) return '';
+  const first = parts(at, biz.tz).date, day = (d) => toUtc(`${d}T00:00`, biz.tz).getTime(), days = Array.from({ length: 14 }, (_, i) => addDays(first, i));
+  const r = await Promise.race([busyOf(env, { biz }, day(first), day(addDays(first, 14))).catch(() => null), new Promise((ok) => setTimeout(ok, 3000, null))]);
+  if (!r || !r.seen) return '';
+  return days.map((d) => { const t = spans(r.busy, day(d), day(addDays(d, 1)), biz.tz); return `- ${dowOf(d)} ${d}: ${t.length ? `taken ${t.join(', ')}` : 'nothing taken'}`; }).join('\n');
 }
 // busy stretches as the office's clock shows them, joined where they touch
 function spans(busy, a, b, tz) {
