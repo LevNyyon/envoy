@@ -19,7 +19,7 @@ export const CSS = `:root{--paper:#FAFAF9;--ink:#0A0A0A;--line:#E7E5E4;--mute:#7
 *{box-sizing:border-box}html{color-scheme:light dark}html,body{overflow-x:clip}
 body{margin:0;font-family:'Inter',system-ui,sans-serif;font-size:15px;line-height:1.55;background-color:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;
 background-image:linear-gradient(to right,rgba(var(--grid),.04) 1px,transparent 1px),linear-gradient(to bottom,rgba(var(--grid),.04) 1px,transparent 1px);background-size:56px 56px}
-a{color:var(--ink)}:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px;border-radius:4px}
+[hidden]{display:none!important}a{color:var(--ink)}:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px;border-radius:4px}
 .micro,.sech,.pill,.num,.steps{font-family:'JetBrains Mono',ui-monospace,monospace}
 .micro{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
 .top{border-bottom:1px solid var(--line);background:var(--glass);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);position:sticky;top:0;z-index:5}
